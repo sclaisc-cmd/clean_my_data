@@ -1,0 +1,150 @@
+"""Integration tests for image OCR + EXIF stripping and PDF rasterized redaction."""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import numpy as np
+import pymupdf as fitz
+from PIL import Image, ImageDraw, ImageFont
+
+from app.image_processor import analyze_image, redact_image
+from app.models import PIICategory
+from app.pdf_processor import analyze_pdf, redact_pdf
+from app.image_processor import SESSION_STORE
+from app.visual_detector import VisualDetector
+
+
+def _load_font(size: int = 28):
+    for font_path in (
+        r"C:\Windows\Fonts\msjh.ttc",
+        r"C:\Windows\Fonts\mingliu.ttc",
+        r"C:\Windows\Fonts\arial.ttf",
+    ):
+        if Path(font_path).is_file():
+            try:
+                return ImageFont.truetype(font_path, size=size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def test_image_analyze_redact_and_strip_exif():
+    img = Image.new("RGB", (900, 320), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    font = _load_font(30)
+    draw.text((40, 40), "Name: Alice Lin", fill=(0, 0, 0), font=font)
+    draw.text((40, 110), "ID: A123456789", fill=(0, 0, 0), font=font)
+    draw.text((40, 180), "Tel: 0912-345-678", fill=(0, 0, 0), font=font)
+    draw.text((40, 245), "Email: alice@example.com", fill=(0, 0, 0), font=font)
+
+    # Inject synthetic EXIF metadata into JPEG bytes
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCameraMake"
+    exif[0x0110] = "SecretPhoneModel"
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif.tobytes())
+    raw_bytes = buf.getvalue()
+
+    res = analyze_image(raw_bytes)
+    assert res.width == 900
+    assert res.height == 320
+    assert res.ocr_line_count >= 3
+
+    cats = {d.category for d in res.detections}
+    assert PIICategory.ID_NUMBER.value in cats
+    assert PIICategory.PHONE.value in cats
+    assert PIICategory.EMAIL.value in cats
+
+    stored_img = SESSION_STORE.get_image(res.session_id)
+    assert stored_img is not None
+
+    out_png = redact_image(stored_img, res.detections, style="solid", color="#000000")
+    with Image.open(io.BytesIO(out_png)) as redacted_img:
+        assert len(redacted_img.getexif()) == 0
+        assert not redacted_img.info.get("exif")
+        # Verify at least one detected box region actually changed to black
+        x1, y1, x2, y2 = res.detections[0].bbox
+        cx = (x1 + x2) // 2
+        cy = (y1 + y2) // 2
+        assert redacted_img.getpixel((cx, cy)) == (0, 0, 0)
+
+    # Also exercise mosaic & blur styles
+    out_mosaic = redact_image(stored_img, res.detections, style="mosaic", mosaic_size=10)
+    out_blur = redact_image(stored_img, res.detections, style="blur", blur_strength=25)
+    assert len(out_mosaic) > 0 and len(out_blur) > 0
+
+
+def test_visual_detector_on_synthetic_image():
+    vd = VisualDetector()
+    blank = np.full((240, 240, 3), 255, dtype=np.uint8)
+    assert vd.detect_faces(blank) == []
+    assert vd.detect_barcodes_and_qr(blank) == []
+
+
+def test_pdf_analyze_and_rasterized_redact():
+    doc = fitz.open()
+    p1 = doc.new_page(width=595, height=842)
+    p1.insert_text((72, 100), "Name: John Doe", fontsize=16)
+    p1.insert_text((72, 140), "ID: A123456789", fontsize=16)
+    p2 = doc.new_page(width=595, height=842)
+    p2.insert_text((72, 100), "Phone: 0912-345-678", fontsize=16)
+    p2.insert_text((72, 140), "Email: john.doe@example.com", fontsize=16)
+    doc.set_metadata({"author": "SecretAuthor", "title": "Confidential"})
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    res = analyze_pdf(pdf_bytes)
+    assert res.page_count == 2
+    p1_cats = {d.category for d in res.pages[0].detections}
+    p2_cats = {d.category for d in res.pages[1].detections}
+    assert PIICategory.ID_NUMBER.value in p1_cats
+    assert PIICategory.PHONE.value in p2_cats
+    assert PIICategory.EMAIL.value in p2_cats
+
+    pdf_data = SESSION_STORE.get_pdf(res.session_id)
+    assert pdf_data is not None
+
+    pages_map = {p.page_index: p.detections for p in res.pages}
+    redacted_pdf_bytes = redact_pdf(pdf_data, pages_map, style="solid", color="#111827")
+
+    out_doc = fitz.open(stream=redacted_pdf_bytes, filetype="pdf")
+    try:
+        assert out_doc.page_count == 2
+        # Rasterized PDF must contain zero residual text layer
+        for idx in range(out_doc.page_count):
+            assert out_doc.load_page(idx).get_text().strip() == ""
+        # Metadata author/title must be wiped
+        meta = out_doc.metadata or {}
+        assert not meta.get("author")
+        assert not meta.get("title")
+    finally:
+        out_doc.close()
+
+
+def test_pdf_table_label_value_cells_and_hk_address():
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 100), '成員姓名', fontsize=14, fontname='china-t')
+    page.insert_text((220, 100), 'CHAN TAI MAN', fontsize=14)
+    page.insert_text((72, 140), '聯絡地址', fontsize=14, fontname='china-t')
+    page.insert_text((220, 140), 'FLAT A, 5/F, BLK 3, SUNNY CRT,', fontsize=12)
+    page.insert_text((220, 158), 'RM 1203, WING HING HSE, 88 NATHAN RD, KLN', fontsize=12)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    res = analyze_pdf(pdf_bytes)
+    dets = res.pages[0].detections
+    scale = 150 / 72.0
+
+    def covered(x_pt, y_pt):
+        px, py = x_pt * scale, y_pt * scale
+        return any(d.enabled and d.bbox[0] <= px <= d.bbox[2] and d.bbox[1] <= py <= d.bbox[3] for d in dets)
+
+    # Name value (not just the label) must be covered
+    assert covered(260, 96), [(d.label, d.text, d.bbox) for d in dets]
+    # Both address lines (CRT / HSE / RD / RM) must be covered
+    assert covered(300, 136), [(d.label, d.text, d.bbox) for d in dets]
+    assert covered(300, 154), [(d.label, d.text, d.bbox) for d in dets]
+

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clean My Data — 本地離線個資去敏工具</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Clean My Data</div>
+          <div class="brand-sub">問 AI 前的本地個資去敏工作室</div>
+        </div>
+        <span class="offline-badge" title="所有 OCR、偵測與遮蔽皆在 127.0.0.1 本機完成，不上傳任何資料">
+          <span class="dot-online"></span> 100% 本地離線模式
+        </span>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="功能模式">
+        <button class="tab-btn active" data-mode="image" role="tab" aria-selected="true">圖片去敏</button>
+        <button class="tab-btn" data-mode="text" role="tab" aria-selected="false">文字去敏／還原</button>
+        <button class="tab-btn" data-mode="pdf" role="tab" aria-selected="false">PDF 去敏</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-clear-all" class="btn btn-ghost" title="清除記憶體暫存與目前工作內容">清除暫存</button>
+        <button id="btn-shutdown" class="btn btn-danger-ghost" title="清除暫存並關閉本機程式">退出程式</button>
+      </div>
+    </header>
+
+    <div class="main-layout">
+      <aside class="sidebar">
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>偵測類別</h2>
+            <div class="mini-actions">
+              <button id="btn-cat-all" class="link-btn" type="button">全選</button>
+              <button id="btn-cat-none" class="link-btn" type="button">全關</button>
+            </div>
+          </div>
+          <div id="category-list" class="category-list"></div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <h2>自訂敏感詞</h2>
+          </div>
+          <textarea
+            id="custom-keywords-input"
+            class="custom-textarea"
+            rows="3"
+            placeholder="每行或以逗號分隔輸入（例如：公司名稱、專案代號、特定人名）"
+          ></textarea>
+          <button id="btn-reanalyze" class="btn btn-secondary btn-full" type="button">套用設定並重新偵測</button>
+        </section>
+
+        <section class="panel-section" id="redaction-style-panel">
+          <div class="section-header">
+            <h2>遮蔽樣式</h2>
+          </div>
+          <div class="style-pills" role="group" aria-label="遮蔽樣式">
+            <button type="button" class="pill-btn active" data-style="solid">實心色塊</button>
+            <button type="button" class="pill-btn" data-style="mosaic">馬賽克</button>
+            <button type="button" class="pill-btn" data-style="blur">高斯模糊</button>
+          </div>
+
+          <div id="style-opt-solid" class="style-opt">
+            <span class="opt-label">色塊顏色</span>
+            <div class="color-swatches">
+              <button type="button" class="swatch active" data-color="#111827" style="background:#111827" title="純黑"></button>
+              <button type="button" class="swatch" data-color="#475569" style="background:#475569" title="深灰"></button>
+              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="純白"></button>
+            </div>
+          </div>
+
+          <div id="style-opt-mosaic" class="style-opt hidden">
+            <label class="opt-label" for="mosaic-slider">顆粒度：<span id="mosaic-val">12</span> px</label>
+            <input id="mosaic-slider" type="range" min="4" max="40" value="12" />
+          </div>
+
+          <div id="style-opt-blur" class="style-opt hidden">
+            <label class="opt-label" for="blur-slider">模糊強度：<span id="blur-val">25</span></label>
+            <input id="blur-slider" type="range" min="5" max="65" step="2" value="25" />
+          </div>
+        </section>
+
+        <section class="panel-section detection-section" id="detection-list-panel">
+          <div class="section-header">
+            <h2>偵測項目 (<span id="det-count">0</span>)</h2>
+            <div class="mini-actions">
+              <button id="btn-box-all" class="link-btn" type="button">全啟用</button>
+              <button id="btn-box-none" class="link-btn" type="button">全取消</button>
+            </div>
+          </div>
+          <div id="detection-list" class="detection-list">
+            <div class="empty-hint">載入圖片或 PDF 後，偵測到的敏感區域會顯示於此。</div>
+          </div>
+        </section>
+      </aside>
+
+      <main class="workspace">
+        <!-- IMAGE & PDF SHARED CANVAS WORKSPACE -->
+        <section id="canvas-workspace" class="mode-view active">
+          <div id="dropzone-image" class="dropzone">
+            <div class="dropzone-card">
+              <div class="drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <rect x="3" y="3" width="18" height="18" rx="3"/>
+                  <circle cx="8.5" cy="8.5" r="1.5"/>
+                  <path d="M21 15l-5-5L5 21"/>
+                </svg>
+              </div>
+              <h3>按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 直接貼上截圖，或拖放圖片至此</h3>
+              <p>自動執行本機 OCR、繁簡中英文個資偵測、人臉與 QR Code／條碼辨識</p>
+              <div class="drop-actions">
+                <label class="btn btn-primary" for="image-file-input">選擇圖片檔案</label>
+                <input id="image-file-input" type="file" accept="image/*" hidden />
+              </div>
+            </div>
+          </div>
+
+          <div id="dropzone-pdf" class="dropzone hidden">
+            <div class="dropzone-card">
+              <div class="drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <path d="M9 15h6"/>
+                  <path d="M9 11h6"/>
+                </svg>
+              </div>
+              <h3>拖放 PDF 文件至此，或點擊選擇檔案</h3>
+              <p>支援內嵌文字層與掃描型 PDF，逐頁確認後匯出為「純影像光柵化 PDF」，徹底清除隱藏文字與中繼資料</p>
+              <div class="drop-actions">
+                <label class="btn btn-primary" for="pdf-file-input">選擇 PDF 檔案</label>
+                <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" hidden />
+              </div>
+            </div>
+          </div>
+
+          <div id="editor-shell" class="editor-shell hidden">
+            <div class="editor-toolbar">
+              <div class="toolbar-group">
+                <button id="btn-view-boxes" type="button" class="tool-btn active">標記框檢視</button>
+                <button id="btn-view-preview" type="button" class="tool-btn">即時遮蔽預覽</button>
+                <span class="toolbar-sep"></span>
+                <button id="btn-draw-mode" type="button" class="tool-btn" title="也可直接在空白處拖曳框選">+ 手動補框</button>
+                <button id="btn-undo-manual" type="button" class="tool-btn" title="復原最後一個手動框">復原補框</button>
+              </div>
+
+              <div id="pdf-pager" class="toolbar-group hidden">
+                <button id="btn-pdf-prev" type="button" class="tool-btn">上一頁</button>
+                <span id="pdf-page-indicator" class="page-indicator">第 1 / 1 頁</span>
+                <button id="btn-pdf-next" type="button" class="tool-btn">下一頁</button>
+              </div>
+
+              <div class="toolbar-group">
+                <button id="btn-zoom-out" type="button" class="tool-btn">-</button>
+                <button id="btn-zoom-fit" type="button" class="tool-btn">適應</button>
+                <button id="btn-zoom-in" type="button" class="tool-btn">+</button>
+                <span id="zoom-label" class="zoom-label">100%</span>
+              </div>
+
+              <div class="toolbar-group" id="image-export-actions">
+                <label class="btn btn-ghost btn-sm" for="image-file-replace">換一張</label>
+                <input id="image-file-replace" type="file" accept="image/*" hidden />
+                <button id="btn-copy-image" type="button" class="btn btn-primary btn-sm">複製遮蔽圖片</button>
+                <button id="btn-download-image" type="button" class="btn btn-secondary btn-sm">下載 PNG</button>
+              </div>
+
+              <div class="toolbar-group hidden" id="pdf-export-actions">
+                <label class="btn btn-ghost btn-sm" for="pdf-file-replace">換一份 PDF</label>
+                <input id="pdf-file-replace" type="file" accept="application/pdf,.pdf" hidden />
+                <button id="btn-download-pdf" type="button" class="btn btn-primary btn-sm">匯出乾淨 PDF</button>
+              </div>
+            </div>
+
+            <div class="canvas-tip">
+              <span>提示：點擊色框可快速切換「啟用／取消」以修正誤判；拖曳空白處可直接新增手動遮蔽框。</span>
+            </div>
+
+            <div id="canvas-viewport" class="canvas-viewport">
+              <canvas id="editor-canvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- TEXT MODE -->
+        <section id="text-workspace" class="mode-view hidden">
+          <div class="text-grid">
+            <div class="text-card">
+              <div class="card-header">
+                <h3>原始文字（支援 Ctrl+V 直接貼上）</h3>
+                <div class="card-actions">
+                  <button id="btn-text-sample" type="button" class="btn btn-ghost btn-sm">載入範例</button>
+                  <button id="btn-text-redact" type="button" class="btn btn-primary btn-sm">立即去敏</button>
+                </div>
+              </div>
+              <textarea
+                id="text-source"
+                class="code-textarea"
+                placeholder="貼上準備問 AI 的對話紀錄、報表、Log 或程式碼片段（含姓名、電話、地址、身分證、API Key 等）..."
+              ></textarea>
+            </div>
+
+            <div class="text-card">
+              <div class="card-header">
+                <h3>去敏結果（可直接貼給 AI）</h3>
+                <div class="card-actions">
+                  <button id="btn-copy-redacted-text" type="button" class="btn btn-primary btn-sm">複製去敏文字</button>
+                </div>
+              </div>
+              <textarea
+                id="text-redacted"
+                class="code-textarea"
+                readonly
+                placeholder="去敏後的文字會顯示在此，敏感資訊會被替換為一致的代號（例如 [姓名_1]、[電話_1]）..."
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="mapping-card">
+            <div class="card-header">
+              <h3>代號對照表（僅保留於本機瀏覽器，不會傳給 AI）</h3>
+              <span id="mapping-summary" class="muted-text">尚未偵測到敏感資訊</span>
+            </div>
+            <div id="mapping-list" class="mapping-list"></div>
+          </div>
+
+          <div class="restore-card">
+            <div class="card-header">
+              <h3>還原 AI 回覆（將 [姓名_1] 等代號還原成原始資料）</h3>
+              <div class="card-actions">
+                <button id="btn-restore-text" type="button" class="btn btn-secondary btn-sm">一鍵還原</button>
+                <button id="btn-copy-restored-text" type="button" class="btn btn-primary btn-sm">複製還原結果</button>
+              </div>
+            </div>
+            <div class="restore-grid">
+              <textarea
+                id="text-ai-reply"
+                class="code-textarea small"
+                placeholder="把 AI 回答（含 [姓名_1]、[地址_1] 等代號）貼到這裡..."
+              ></textarea>
+              <textarea
+                id="text-restored"
+                class="code-textarea small"
+                readonly
+                placeholder="還原後的完整回覆會顯示於此..."
+              ></textarea>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite">
+    <div class="spinner"></div>
+    <div id="loading-text">正在本機分析敏感資訊...</div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

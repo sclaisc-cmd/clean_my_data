@@ -1,0 +1,131 @@
+"""Unit tests for offline PII detection, checksum validators, and reversible text redaction."""
+
+from app.models import PIICategory
+from app.pii_detector import (
+    PIIDetector,
+    is_valid_cn_id,
+    is_valid_hk_id,
+    is_valid_luhn,
+    is_valid_tw_id,
+    is_valid_tw_tax_id,
+)
+
+detector = PIIDetector()
+
+
+def test_checksum_validators():
+    assert is_valid_tw_id("A123456789") is True
+    assert is_valid_tw_id("A800000014") is True
+    assert is_valid_tw_id("A123456780") is False
+
+    assert is_valid_hk_id("A123456(3)") is True
+    assert is_valid_hk_id("A123456(9)") is False
+
+    assert is_valid_cn_id("110105199001011232") is True
+    assert is_valid_cn_id("110105199001011239") is False
+
+    assert is_valid_luhn("4111-1111-1111-1111") is True
+    assert is_valid_luhn("4111-1111-1111-1112") is False
+
+    assert is_valid_tw_tax_id("04595257") is True
+    assert is_valid_tw_tax_id("12345679") is False
+
+
+def test_detect_ids_phones_emails_addresses():
+    sample = (
+        "身分證：A123456789，居留證：A800000014，香港證件 A123456(3)，大陸證件 110105199001011232。\n"
+        "手機 0912-345-678，市話 (02)2345-6789，香港 +852 6123 4567，Email: alice.lin@example.com。\n"
+        "台灣地址：台北市信義區松仁路100號12樓，英文地址：1600 Amphitheatre Parkway, Mountain View, CA 94043。"
+    )
+    spans = detector.detect_text(sample)
+    cats_texts = {(s.category, s.text) for s in spans}
+
+    assert (PIICategory.ID_NUMBER.value, "A123456789") in cats_texts
+    assert (PIICategory.ID_NUMBER.value, "A800000014") in cats_texts
+    assert (PIICategory.ID_NUMBER.value, "A123456(3)") in cats_texts
+    assert (PIICategory.ID_NUMBER.value, "110105199001011232") in cats_texts
+    assert (PIICategory.PHONE.value, "0912-345-678") in cats_texts
+    assert (PIICategory.PHONE.value, "(02)2345-6789") in cats_texts
+    assert (PIICategory.PHONE.value, "+852 6123 4567") in cats_texts
+    assert (PIICategory.EMAIL.value, "alice.lin@example.com") in cats_texts
+
+    addr_texts = [s.text for s in spans if s.category == PIICategory.ADDRESS.value]
+    assert any("台北市信義區松仁路100號12樓" in a for a in addr_texts)
+    assert any("1600 Amphitheatre Parkway" in a for a in addr_texts)
+
+
+def test_detect_names_and_avoid_false_positives():
+    sample = "申請人姓名：林志明，請陳美玲小姐確認。台北市政府與台灣銀行不應被當成姓名。"
+    spans = detector.detect_text(sample)
+    names = [s.text for s in spans if s.category == PIICategory.NAME.value]
+    assert "林志明" in names
+    assert "陳美玲" in names
+    assert "台北市" not in names
+    assert "台灣銀行" not in names
+
+
+def test_detect_financial_secrets_birthdate_and_custom():
+    sample = (
+        "卡號 4111-1111-1111-1111，銀行帳號：123456789012，統編：04595257。\n"
+        "金鑰 sk-proj-1234567890abcdefghij，Google Key AIzaSyD12345678901234567890123456789012，\n"
+        "GitHub ghp_1234567890123456789012345678901234，IP 10.24.55.8，版本 v1.2.3.4。\n"
+        "出生日期：1992/08/15，出貨日期：2026/12/03，專案：PhoenixSecret。"
+    )
+    spans = detector.detect_text(sample, custom_keywords=["PhoenixSecret"])
+    by_cat = {}
+    for s in spans:
+        by_cat.setdefault(s.category, []).append(s.text)
+
+    assert "4111-1111-1111-1111" in by_cat.get(PIICategory.FINANCIAL.value, [])
+    assert "123456789012" in by_cat.get(PIICategory.FINANCIAL.value, [])
+    assert "04595257" in by_cat.get(PIICategory.FINANCIAL.value, [])
+
+    secrets = by_cat.get(PIICategory.SECRET.value, [])
+    assert "sk-proj-1234567890abcdefghij" in secrets
+    assert "10.24.55.8" in secrets
+    assert "1.2.3.4" not in secrets
+
+    birthdates = by_cat.get(PIICategory.BIRTHDATE.value, [])
+    assert "1992/08/15" in birthdates
+    assert "2026/12/03" not in birthdates
+
+    assert "PhoenixSecret" in by_cat.get(PIICategory.CUSTOM.value, [])
+
+
+def test_redact_and_restore_roundtrip():
+    text = "姓名：王小明，電話：0912-345-678。請再確認王小明的電話 0912-345-678。"
+    redacted, mappings = detector.redact_text(text)
+
+    assert "王小明" not in redacted
+    assert "0912-345-678" not in redacted
+    assert redacted.count("[姓名_1]") == 2
+    assert redacted.count("[電話_1]") == 2
+
+    ai_reply = "建議先聯絡 [姓名_1]（電話 [電話_1]）補齊資料。"
+    restored = detector.restore_text(ai_reply, mappings)
+    assert restored == "建議先聯絡 王小明（電話 0912-345-678）補齊資料。"
+
+
+def test_hk_abbreviated_addresses():
+    cases = [
+        'RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KOWLOON',
+        'FLAT A, 5/F, BLK 3, SUNNY CRT, 18 KING ST, HONG KONG',
+        'Address: Flat 5, 3/F, Lucky Hse, 10 Queen Road Central, Hong Kong',
+    ]
+    for addr in cases:
+        spans = detector.detect_text('聯絡資料 ' + addr + ' 完')
+        found = [s.text for s in spans if s.category == PIICategory.ADDRESS.value]
+        assert found, addr
+        assert any(('HSE' in f or 'CRT' in f or 'Hse' in f) or 'RD' in f for f in found), (addr, found)
+        assert all('完' not in f for f in found)
+    # RM / HSE / CRT must be inside the redacted region
+    spans = detector.detect_text('RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KOWLOON')
+    assert len(spans) == 1 and spans[0].text.startswith('RM 1203') and spans[0].text.endswith('KOWLOON')
+    # No false positive on ordinary English
+    assert not [s for s in detector.detect_text('The first street is nice and the court ruled today.') if s.category == PIICategory.ADDRESS.value]
+
+
+def test_english_uppercase_member_name():
+    spans = detector.detect_text("Member Name: CHAN TAI MAN\nTel: 2345 6789")
+    assert 'CHAN TAI MAN' in [s.text for s in spans if s.category == PIICategory.NAME.value]
+

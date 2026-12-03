@@ -1,0 +1,849 @@
+"""100% offline PII detector with checksum validation, Chinese/English patterns, and reversible redaction."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from app.models import CATEGORY_LOOKUP, PIICategory, TextSpan
+
+try:
+    import jieba.posseg as pseg  # type: ignore
+
+    _JIEBA_AVAILABLE = True
+except Exception:
+    pseg = None
+    _JIEBA_AVAILABLE = False
+
+
+# ---------------------------------------------------------------------------
+# Checksum validators
+# ---------------------------------------------------------------------------
+
+_TW_LETTER_WEIGHTS = {
+    "A": 10, "B": 11, "C": 12, "D": 13, "E": 14, "F": 15, "G": 16, "H": 17,
+    "I": 34, "J": 18, "K": 19, "L": 20, "M": 21, "N": 22, "O": 35, "P": 23,
+    "Q": 24, "R": 25, "S": 26, "T": 27, "U": 28, "V": 29, "W": 32, "X": 30,
+    "Y": 31, "Z": 33,
+}
+_TW_OLD_ARC_SECOND = {"A": 0, "B": 1, "C": 2, "D": 3}
+
+
+def is_valid_tw_id(raw: str) -> bool:
+    """Validate Taiwan National ID ([A-Z][12]\\d{8}) or ARC ([A-Z][ABCD89]\\d{8})."""
+    value = re.sub(r"[\s-]", "", raw).upper()
+    if not re.fullmatch(r"[A-Z][1289ABCD]\d{8}", value):
+        return False
+    first = _TW_LETTER_WEIGHTS[value[0]]
+    digits: list[int] = [first // 10, first % 10]
+    if value[1] in _TW_OLD_ARC_SECOND:
+        digits.append(_TW_OLD_ARC_SECOND[value[1]])
+    else:
+        digits.append(int(value[1]))
+    for ch in value[2:]:
+        digits.append(int(ch))
+    weights = [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1]
+    total = sum(d * w for d, w in zip(digits, weights))
+    return total % 10 == 0
+
+
+def is_valid_hk_id(raw: str) -> bool:
+    """Validate Hong Kong Identity Card ([A-Z]{1,2}\\d{6}\\(?[0-9A]\\)?)."""
+    value = re.sub(r"[\s()]", "", raw).upper()
+    m = re.fullmatch(r"([A-Z]{1,2})(\d{6})([0-9A])", value)
+    if not m:
+        return False
+    prefix, body, check_ch = m.groups()
+    if len(prefix) == 1:
+        vals = [36, ord(prefix[0]) - ord("A") + 10]
+    else:
+        vals = [ord(prefix[0]) - ord("A") + 10, ord(prefix[1]) - ord("A") + 10]
+    vals.extend(int(c) for c in body)
+    weights = [9, 8, 7, 6, 5, 4, 3, 2]
+    total = sum(v * w for v, w in zip(vals, weights))
+    remainder = total % 11
+    expected = (11 - remainder) % 11
+    expected_ch = "A" if expected == 10 else str(expected)
+    return check_ch == expected_ch
+
+
+_CN_ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
+_CN_ID_CHECK = "10X98765432"
+
+
+def is_valid_cn_id(raw: str) -> bool:
+    """Validate 18-digit PRC Resident Identity Card."""
+    value = re.sub(r"[\s-]", "", raw).upper()
+    if not re.fullmatch(r"\d{17}[\dX]", value):
+        return False
+    birth_str = value[6:14]
+    try:
+        dt = datetime.strptime(birth_str, "%Y%m%d")
+        if dt.year < 1900 or dt.year > 2035:
+            return False
+    except ValueError:
+        return False
+    total = sum(int(d) * w for d, w in zip(value[:17], _CN_ID_WEIGHTS))
+    return value[17] == _CN_ID_CHECK[total % 11]
+
+
+def is_valid_luhn(raw: str) -> bool:
+    """Validate 13-19 digit payment card number via Luhn algorithm."""
+    digits = re.sub(r"[\s-]", "", raw)
+    if not digits.isdigit() or not (13 <= len(digits) <= 19):
+        return False
+    # Reject trivial repeated/sequential numbers
+    if len(set(digits)) <= 1:
+        return False
+    total = 0
+    reverse_digits = digits[::-1]
+    for idx, ch in enumerate(reverse_digits):
+        n = int(ch)
+        if idx % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+def is_valid_tw_tax_id(raw: str) -> bool:
+    """Validate Taiwan 8-digit Unified Business Number (統一編號)."""
+    digits = re.sub(r"\s", "", raw)
+    if not re.fullmatch(r"\d{8}", digits):
+        return False
+    weights = [1, 2, 1, 2, 1, 2, 4, 1]
+    total = 0
+    for d_ch, w in zip(digits, weights):
+        p = int(d_ch) * w
+        total += (p // 10) + (p % 10)
+    if total % 5 == 0 or total % 10 == 0:
+        return True
+    if digits[6] == "7" and ((total + 1) % 5 == 0 or (total + 1) % 10 == 0):
+        return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Chinese surname & stopword sets for high-precision NAME detection
+# ---------------------------------------------------------------------------
+
+_COMMON_SURNAMES = set(
+    "陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓馬董唐藍蔣石古紀姚連馮歐程湯黃田康姜汪白鄒尤巫鐘黎涂龔嚴韓袁金童陸夏柳邵"
+    "趙錢孫李周吳鄭王馮陳褚衛蔣沈韓楊朱秦尤許何呂施張孔曹嚴華金魏陶姜戚謝鄒喻柏水竇章雲蘇潘葛奚範彭郎魯韋昌馬苗鳳花方俞任袁柳酆鮑史唐費廉岑薛雷賀倪湯滕殷羅畢郝鄔安常樂于時傅皮卞齊康伍餘元卜顧孟平黃和穆蕭尹姚邵湛汪祁毛禹狄米貝明臧計伏成戴談宋茅龐熊紀舒屈項祝董梁杜阮藍閔席季麻強賈路婁危江童顏郭梅盛林刁鍾徐邱駱高夏蔡田樊胡凌霍虞萬支柯昝管盧莫經房裘繆干解應宗丁宣賁鄧鬱單杭洪包諸左石崔吉鈕龔程嵇邢滑裴陸榮翁荀羊於惠甄麴家封芮羿儲靳汲邴糜松井段富巫烏焦巴弓牧隗山谷車侯宓蓬全郗班仰秋仲伊宮寧仇欒暴甘鈄厲戎祖武符劉景詹束龍葉幸司韶郜黎薊薄印宿白懷蒲台從鄂索咸籍賴卓藺屠蒙池喬陰鬱胥能蒼雙聞莘黨翟譚貢勞逄姬申扶堵冉宰酈雍卻璩桑桂濮牛壽通邊扈燕冀郟浦尚農溫別莊晏柴瞿閻充慕連茹習宦艾魚容向古易慎戈廖庚終暨居衡步都耿滿弘匡國文寇廣祿闕東歐殳沃利蔚越夔隆師鞏厙聶晁勾敖融冷訾辛闞那簡饒空曾毋沙乜養鞠須豐巢關蒯相查後荊紅游竺權逯蓋益桓公"
+)
+_COMPOUND_SURNAMES = {
+    "歐陽", "司馬", "上官", "諸葛", "東方", "皇甫", "令狐", "夏侯", "慕容",
+    "宇文", "長孫", "司徒", "司空", "端木", "公孫", "張簡", "范姜", "周陳", "陳林",
+}
+
+_NAME_STOPWORDS = {
+    "台灣", "臺灣", "台北", "臺北", "新北", "桃園", "台中", "臺中", "台南", "臺南",
+    "高雄", "基隆", "新竹", "嘉義", "苗栗", "彰化", "南投", "雲林", "屏東", "宜蘭",
+    "花蓮", "台東", "臺東", "澎湖", "金門", "連江", "香港", "九龍", "新界", "中國",
+    "北京", "上海", "廣州", "深圳", "先生", "小姐", "女士", "醫師", "醫生", "律師",
+    "老師", "教授", "經理", "主任", "院長", "同學", "公司", "企業", "銀行", "醫院",
+    "診所", "學校", "大學", "政府", "機關", "部門", "單位", "客服", "系統", "帳號",
+    "密碼", "地址", "住址", "電話", "手機", "信箱", "日期", "生日", "姓名", "名字",
+    "發票", "收據", "訂單", "明細", "金額", "合計", "總計", "備註", "說明", "問題",
+    "資料", "檔案", "圖片", "文件", "內容", "結果", "如下", "以上", "目前", "今天",
+    "昨天", "明天", "本人", "對方", "客戶", "使用者", "管理員", "工程師", "助理",
+    "金鑰", "密鑰", "金額", "金融", "方案", "高雄", "江湖", "高手", "馬上", "馬路",
+    "林森", "中山", "中正", "忠孝", "仁愛", "信義", "和平", "民權", "民生", "民族",
+    "光復", "建國", "復興", "博愛", "中華", "成功", "大同", "大安", "萬華", "松山",
+    "士林", "北投", "內湖", "南港", "文山", "板橋", "三重", "中和", "永和", "新莊",
+}
+
+_FIELD_BOUNDARY_WORDS = (
+    "身分證", "身份證", "證號", "電話", "手機", "行動", "市話", "地址", "住址",
+    "戶籍", "通訊", "電子郵件", "信箱", "Email", "EMAIL", "email", "出生", "生日",
+    "性別", "年齡", "帳號", "統編", "統一編號", "卡號", "備註", "職業", "科別",
+)
+
+# ---------------------------------------------------------------------------
+# Compiled regex patterns
+# ---------------------------------------------------------------------------
+
+_RE_TW_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z][1289ABCD](?:\s?\d){8})(?![A-Za-z0-9])")
+_RE_HK_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,2}\d{6}\s*\(?[0-9A]\)?)(?![A-Za-z0-9])")
+_RE_CN_ID = re.compile(r"(?<![0-9])([1-8]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![0-9A-Za-z])")
+_RE_PASSPORT_NHI = re.compile(
+    r"(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14})",
+    re.IGNORECASE,
+)
+
+_RE_TW_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3})(?![0-9A-Za-z])")
+_RE_TW_LANDLINE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|\(?0[2-8]\d?\)?[-\s]?)\d{3,4}[-\s]?\d{4})(?![0-9A-Za-z])")
+_RE_CN_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4})(?![0-9A-Za-z])")
+_RE_HK_PHONE = re.compile(r"(?<![0-9A-Za-z])(\+?852[-\s]?[2356789]\d{3}[-\s]?\d{4})(?![0-9A-Za-z])")
+_RE_PHONE_CONTEXT = re.compile(
+    r"(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)",
+    re.IGNORECASE,
+)
+
+_RE_EMAIL = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+
+_TW_CITIES = (
+    r"[台臺]北市|新北市|桃園市|[台臺]中市|[台臺]南市|高雄市|基隆市|"
+    r"新竹[市縣]|嘉義[市縣]|苗栗縣|彰化縣|南投縣|雲林縣|屏東縣|宜蘭縣|花蓮縣|[台臺]東縣|澎湖縣|金門縣|連江縣"
+)
+_RE_TW_ADDRESS = re.compile(
+    rf"(?:\d{{3,6}}\s*)?(?:{_TW_CITIES})"
+    r"(?:[\u4e00-\u9fff]{1,4}[區鄉鎮市])?"
+    r"(?:[\u4e00-\u9fff]{1,4}[村里])?"
+    r"(?:[\u4e00-\u9fff0-9零一二三四五六七八九十]+(?:[路街道段巷弄]|大道))+"
+    r"(?:[0-9零一二三四五六七八九十]+(?:[-之][0-9]+)?號)?"
+    r"(?:[0-9零一二三四五六七八九十]+[樓Ff](?:之[0-9]+)?)?"
+    r"(?:[0-9A-Za-z]+室)?"
+)
+_RE_TW_PARTIAL_ADDR = re.compile(
+    r"(?<![\u4e00-\u9fff])(?:[\u4e00-\u9fff]{1,3}[區鄉鎮市])"
+    r"[\u4e00-\u9fff0-9零一二三四五六七八九十]+(?:[路街道段]|大道)"
+    r"(?:[\u4e00-\u9fff0-9\-之樓室巷弄號]{1,24}[號樓室])"
+)
+_RE_HK_ADDRESS = re.compile(
+    r"(?:香港|九龍|新界)[\u4e00-\u9fffA-Za-z0-9\s,，\-]{2,36}?(?:道|街|路|邨|苑|大廈|中心|廣場|樓|室|座)(?:[\u4e00-\u9fffA-Za-z0-9\s,，\-]{0,20}(?:樓|室|座|室))?"
+)
+_RE_CN_ADDRESS = re.compile(
+    r"(?:[\u4e00-\u9fff]{2,5}(?:省|自治區)|(?:北京市|上海市|天津市|重慶市|重庆市))"
+    r"(?:[\u4e00-\u9fff]{1,5}[市州盟])?"
+    r"(?:[\u4e00-\u9fff]{1,5}[區区縣县旗])"
+    r"[\u4e00-\u9fff0-9\-]{2,30}(?:路|街|道|巷|胡同|弄|村|號|号|樓|楼|室)"
+)
+_RE_EN_ADDRESS = re.compile(
+    r"\b\d{1,6}\s+[A-Za-z0-9.\s]{2,42}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Square|Sq|Terrace)\b\.?(?:[,\s]+(?:Apt|Suite|Ste|Unit|#)\s*[A-Za-z0-9\-]+)?(?:[,\s]+[A-Za-z\s]{2,24})?(?:[,\s]+[A-Z]{2}\s+\d{5}(?:-\d{4})?)?",
+    re.IGNORECASE,
+)
+_RE_ADDR_CONTEXT = re.compile(
+    r"(?:通訊地址|戶籍地址|收件地址|寄送地址|聯絡地址|地址|住址|Address)\s*[:：]\s*([^\n\r;；，。]{5,120})",
+    re.IGNORECASE,
+)
+
+_NAME_LABELS = (
+    r"姓名|名字|收件人|寄件人|申請人|立書人|病人姓名?|患者姓名?|聯絡人|連絡人|"
+    r"戶名|持卡人|簽收人|立約人|當事人|員工姓名|客戶姓名|受款人|負責人|"
+    r"Full\s*Name|Patient\s*Name|Recipient|Name"
+)
+_RE_NAME_CONTEXT_CJK = re.compile(
+    rf"(?:{_NAME_LABELS})\s*[:：]?\s*([\u4e00-\u9fff]{{2,4}})(?=$|[\s,，。；;、()（）\[\]0-9A-Za-z]|{'|'.join(_FIELD_BOUNDARY_WORDS)})"
+)
+_RE_NAME_CONTEXT_EN = re.compile(
+    # Accepts "Chan Tai Man", "CHAN TAI MAN", "CHAN, Tai Man", "Tai-Man Chan"
+    r"(?:Full\s*Name|Patient\s*Name|Member\s*Name|Recipient|Name)\s*[:：]\s*"
+    r"([A-Z][A-Za-z'\-]+(?:,?[ \t]+[A-Z][A-Za-z'\-]+){1,3})\b"
+)
+
+# ---------------------------------------------------------------------------
+# HK / English address abbreviations (RM, HSE, CRT, BLK, FLAT, RD ...)
+# ---------------------------------------------------------------------------
+_ADDR_STRONG_TOKENS = [
+    "RM", "ROOM", "FLAT", "FLT", "UNIT", "SUITE", "HSE", "HOUSE", "CRT", "COURT",
+    "RD", "ROAD", "ST", "STREET", "AVE", "AVENUE", "BLK", "BLOCK", "TWR", "TOWER",
+    "BLDG", "BUILDING", "EST", "ESTATE", "GDN", "GDNS", "GARDEN", "GARDENS",
+    "MANSION", "MANSIONS", "CTR", "CENTRE", "CENTER", "PLAZA", "LANE", "LN",
+    "TERR", "TERRACE", "VILLA", "VILLAS", "VILLAGE", "FLOOR", "FL", "PHASE", "PH",
+    "PARKWAY", "PKWY", "DRIVE", "DR", "PLACE", "PL", "SQUARE", "SQ", "MTN",
+]
+_ADDR_UNIT_TOKENS = {
+    "RM", "ROOM", "FLAT", "FLT", "UNIT", "SUITE", "BLK", "BLOCK", "TWR", "TOWER",
+    "FL", "FLOOR", "PHASE", "PH", "HSE", "HOUSE",
+}
+_ADDR_AMBIGUOUS = {"ST", "DR", "LN", "PL", "PH", "FL", "SQ", "MTN", "UNIT", "HOUSE", "COURT", "PLACE", "DRIVE", "FLOOR", "ROOM"}
+
+
+def _token_alternatives() -> str:
+    parts: list[str] = []
+    for tok in _ADDR_STRONG_TOKENS:
+        parts.append(tok)
+        parts.append(tok.capitalize())
+    parts.sort(key=len, reverse=True)
+    return "|".join(re.escape(p) for p in parts)
+
+
+_RE_ADDR_TOKEN = re.compile(
+    rf"(?<![A-Za-z0-9])(?:{_token_alternatives()}|G/F|\d{{1,3}}\s?/\s?F)(?![A-Za-z])\.?"
+)
+_RE_ADDR_REGION_TAIL = re.compile(
+    r"(?:\s*,?\s*(?:HONG\s*KONG|HK|KOWLOON|KLN|NEW\s*TERRITORIES|N\.T\.|NT|MACAU|MACAO))+",
+    re.IGNORECASE,
+)
+_RE_ADDR_NEXT_UNIT = re.compile(r"\s*[A-Za-z0-9][A-Za-z0-9\-/]{0,5}\b")
+_RE_ADDR_GAP_OK = re.compile(r"^[A-Za-z0-9 ,./\-&'()#:]*$")
+_HK_REGION_WORDS = re.compile(r"HONG\s*KONG|KOWLOON|N\.T\.|NEW\s*TERRITORIES|\bHK\b|\bKLN\b", re.IGNORECASE)
+
+
+def detect_en_abbrev_addresses(text: str) -> list[tuple[int, int]]:
+    """Find HK/English abbreviated addresses such as 'RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KLN'."""
+    tokens = list(_RE_ADDR_TOKEN.finditer(text))
+    if not tokens:
+        return []
+
+    clusters: list[list[re.Match]] = [[tokens[0]]]
+    for prev, cur in zip(tokens, tokens[1:]):
+        gap = text[prev.end():cur.start()]
+        if len(gap) <= 45 and _RE_ADDR_GAP_OK.match(gap):
+            clusters[-1].append(cur)
+        else:
+            clusters.append([cur])
+
+    results: list[tuple[int, int]] = []
+    for cl in clusters:
+        first, last = cl[0], cl[-1]
+
+        # Start: beginning of the first token's segment (after previous comma/newline/colon)
+        seg_start = first.start()
+        look_back = text[max(0, first.start() - 30):first.start()]
+        cut = max(look_back.rfind(","), look_back.rfind("\n"), look_back.rfind(":"), look_back.rfind("："), look_back.rfind("，"))
+        seg_start = first.start() - len(look_back) + (cut + 1) if cut >= 0 else first.start() - len(look_back)
+        # Only keep the leading segment if it looks like address words (upper-case / digits)
+        lead = text[seg_start:first.start()]
+        if not re.fullmatch(r"[\sA-Z0-9\-/&'.]*", lead):
+            seg_start = first.start()
+        while seg_start < first.start() and text[seg_start].isspace():
+            seg_start += 1
+
+        end = last.end()
+        if last.group(0).rstrip(".").upper() in _ADDR_UNIT_TOKENS:
+            nxt = _RE_ADDR_NEXT_UNIT.match(text, end)
+            if nxt:
+                end = nxt.end()
+        tail = _RE_ADDR_REGION_TAIL.match(text, end)
+        if tail:
+            end = tail.end()
+        # Trim trailing separators
+        while end > seg_start and text[end - 1] in " ,.:;":
+            end -= 1
+
+        span_text = text[seg_start:end]
+        has_digit = bool(re.search(r"\d", span_text))
+        has_region = bool(_HK_REGION_WORDS.search(span_text))
+        n = len(cl)
+        single_ok = (
+            n == 1
+            and has_digit
+            and first.group(0).rstrip(".").isupper()
+            and first.group(0).rstrip(".") not in _ADDR_AMBIGUOUS
+        )
+        single_street_ok = (
+            n == 1
+            and has_digit
+            and first.group(0).rstrip(".").upper() in {"ST", "DR", "PL", "LN", "FL", "FLOOR", "ROOM", "COURT", "HOUSE", "UNIT"}
+            and first.group(0).rstrip(".").isupper()
+            and len(span_text) >= 8
+        )
+        valid = (
+            (n >= 2 and (has_digit or has_region))
+            or n >= 3
+            or single_ok
+            or single_street_ok
+        )
+        if valid and end - seg_start >= 4:
+            results.append((seg_start, end))
+    return results
+
+_RE_SALUTATION = re.compile(
+    r"(?<![\u4e00-\u9fff])([\u4e00-\u9fff]{2,4})(?=先生|小姐|女士|醫師|醫生|律師|老師|教授|經理|主任|院長)"
+)
+
+_RE_CARD_CANDIDATE = re.compile(r"(?<![0-9A-Za-z])((?:\d{4}[-\s]?){3}\d{1,7}|\d{13,19})(?![0-9A-Za-z])")
+_RE_BANK_CONTEXT = re.compile(
+    r"(?:銀行帳號|匯款帳號|轉帳帳號|帳戶號碼?|帳號|戶號|Account\s*(?:No\.?|Number)?)\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
+    re.IGNORECASE,
+)
+_RE_TAX_ID_CONTEXT = re.compile(
+    r"(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b",
+    re.IGNORECASE,
+)
+
+_SECRET_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
+    (re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}\b"), 0.99, "regex"),
+    (re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"), 0.99, "regex"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"), 0.99, "regex"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}\b"), 0.99, "regex"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), 0.99, "regex"),
+    (re.compile(r"\bxox[baprs]-[0-9A-Za-z\-]{10,}\b"), 0.99, "regex"),
+    (re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b"), 0.98, "regex"),
+    (re.compile(r"\bBearer\s+([A-Za-z0-9._\-]{20,})\b"), 0.95, "regex"),
+    (
+        re.compile(
+            r"(?:API_?KEY|SECRET_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|PASSWORD|PASSWD|PRIVATE_?KEY)\s*[:=]\s*['\"]?([^\s'\"\n\r]{6,})['\"]?",
+            re.IGNORECASE,
+        ),
+        0.95,
+        "context",
+    ),
+]
+_RE_IPV4 = re.compile(r"(?<![0-9A-Za-z.])((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})(?![0-9.])")
+
+_RE_BIRTHDATE_CONTEXT = re.compile(
+    r"(?:出生日期|出生年月日|出生|生日|DOB|Date\s*of\s*Birth|Birth(?:day|date)?)\s*[:：]?\s*"
+    r"((?:民國\s*)?\d{2,4}\s*[/\-年.]\s*\d{1,2}\s*[/\-月.]\s*\d{1,2}\s*日?)",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_chinese_name(candidate: str) -> bool:
+    if not candidate or not re.fullmatch(r"[\u4e00-\u9fff]{2,4}", candidate):
+        return False
+    if candidate in _NAME_STOPWORDS:
+        return False
+    for sw in _NAME_STOPWORDS:
+        if len(sw) >= 2 and sw in candidate:
+            return False
+    if len(candidate) >= 3 and candidate[:2] in _COMPOUND_SURNAMES:
+        return True
+    if candidate[0] in _COMMON_SURNAMES and len(candidate) in (2, 3):
+        return True
+    return False
+
+
+_CATEGORY_PRIORITY: dict[str, int] = {
+    PIICategory.CUSTOM.value: 100,
+    PIICategory.SECRET.value: 95,
+    PIICategory.ID_NUMBER.value: 92,
+    PIICategory.EMAIL.value: 90,
+    PIICategory.FINANCIAL.value: 88,
+    PIICategory.PHONE.value: 85,
+    PIICategory.ADDRESS.value: 82,
+    PIICategory.BIRTHDATE.value: 78,
+    PIICategory.NAME.value: 72,
+}
+
+
+def _resolve_overlaps(spans: list[TextSpan]) -> list[TextSpan]:
+    """Resolve overlapping spans by keeping higher priority, higher confidence, and longer spans."""
+    if not spans:
+        return []
+    ordered = sorted(
+        spans,
+        key=lambda s: (
+            _CATEGORY_PRIORITY.get(s.category, 50),
+            round(s.confidence, 3),
+            s.end - s.start,
+        ),
+        reverse=True,
+    )
+    kept: list[TextSpan] = []
+    for cand in ordered:
+        if cand.start >= cand.end:
+            continue
+        overlaps = any(not (cand.end <= k.start or cand.start >= k.end) for k in kept)
+        if not overlaps:
+            kept.append(cand)
+    kept.sort(key=lambda s: s.start)
+    return kept
+
+
+class PIIDetector:
+    """Detects PII entities in Chinese/English text and performs reversible placeholder redaction."""
+
+    def detect_text(
+        self,
+        text: str,
+        categories: set[str] | None = None,
+        custom_keywords: list[str] | None = None,
+    ) -> list[TextSpan]:
+        if not text:
+            return []
+
+        enabled = categories if categories is not None else {
+            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "text" in meta["applies_to"]
+        }
+        spans: list[TextSpan] = []
+
+        # 1. Custom keywords (highest priority)
+        if PIICategory.CUSTOM.value in enabled and custom_keywords:
+            for kw in custom_keywords:
+                kw_clean = kw.strip()
+                if not kw_clean:
+                    continue
+                for m in re.finditer(re.escape(kw_clean), text, re.IGNORECASE):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(),
+                            end=m.end(),
+                            category=PIICategory.CUSTOM.value,
+                            text=m.group(0),
+                            confidence=1.0,
+                            source="custom",
+                        )
+                    )
+
+        # 2. Secrets & IPs
+        if PIICategory.SECRET.value in enabled:
+            for pattern, conf, src in _SECRET_PATTERNS:
+                for m in pattern.finditer(text):
+                    grp = 1 if m.lastindex and m.lastindex >= 1 else 0
+                    spans.append(
+                        TextSpan(
+                            start=m.start(grp),
+                            end=m.end(grp),
+                            category=PIICategory.SECRET.value,
+                            text=m.group(grp),
+                            confidence=conf,
+                            source=src,
+                        )
+                    )
+            for m in _RE_IPV4.finditer(text):
+                ip_val = m.group(1)
+                if ip_val in {"127.0.0.1", "0.0.0.0", "255.255.255.255"}:
+                    continue
+                prefix = text[max(0, m.start(1) - 2):m.start(1)].lower()
+                if prefix.endswith("v") or prefix.endswith("v."):
+                    continue
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.SECRET.value,
+                        text=ip_val,
+                        confidence=0.88,
+                        source="regex",
+                    )
+                )
+
+        # 3. Email
+        if PIICategory.EMAIL.value in enabled:
+            for m in _RE_EMAIL.finditer(text):
+                spans.append(
+                    TextSpan(
+                        start=m.start(),
+                        end=m.end(),
+                        category=PIICategory.EMAIL.value,
+                        text=m.group(0),
+                        confidence=0.98,
+                        source="regex",
+                    )
+                )
+
+        # 4. ID Numbers (TW/ARC, HK, CN, Passport/NHI)
+        if PIICategory.ID_NUMBER.value in enabled:
+            for m in _RE_TW_ID.finditer(text):
+                val = m.group(1)
+                if is_valid_tw_id(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.ID_NUMBER.value,
+                            text=val,
+                            confidence=0.99,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_HK_ID.finditer(text):
+                val = m.group(1)
+                if is_valid_hk_id(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.ID_NUMBER.value,
+                            text=val,
+                            confidence=0.99,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_CN_ID.finditer(text):
+                val = m.group(1)
+                if is_valid_cn_id(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.ID_NUMBER.value,
+                            text=val,
+                            confidence=0.99,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_PASSPORT_NHI.finditer(text):
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ID_NUMBER.value,
+                        text=m.group(1),
+                        confidence=0.90,
+                        source="context",
+                    )
+                )
+
+        # 5. Financial (Luhn cards, context bank accounts, context TW tax ID)
+        if PIICategory.FINANCIAL.value in enabled:
+            for m in _RE_CARD_CANDIDATE.finditer(text):
+                val = m.group(1)
+                if is_valid_luhn(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.97,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_BANK_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                digits_only = re.sub(r"\D", "", val)
+                if 8 <= len(digits_only) <= 20:
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.start(1) + len(val),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.92,
+                            source="context",
+                        )
+                    )
+            for m in _RE_TAX_ID_CONTEXT.finditer(text):
+                val = m.group(1)
+                if is_valid_tw_tax_id(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.95,
+                            source="checksum",
+                        )
+                    )
+
+        # 6. Phone numbers
+        if PIICategory.PHONE.value in enabled:
+            for pat, conf, src in [
+                (_RE_TW_MOBILE, 0.96, "regex"),
+                (_RE_HK_PHONE, 0.94, "regex"),
+                (_RE_CN_MOBILE, 0.93, "regex"),
+                (_RE_TW_LANDLINE, 0.90, "regex"),
+                (_RE_PHONE_CONTEXT, 0.91, "context"),
+            ]:
+                for m in pat.finditer(text):
+                    val = m.group(1).strip()
+                    digits_only = re.sub(r"\D", "", val)
+                    if len(digits_only) < 7 or len(digits_only) > 15:
+                        continue
+                    # Avoid matching valid CN 18-digit ID substring
+                    if pat is _RE_PHONE_CONTEXT or len(digits_only) <= 13:
+                        spans.append(
+                            TextSpan(
+                                start=m.start(1),
+                                end=m.start(1) + len(val),
+                                category=PIICategory.PHONE.value,
+                                text=val,
+                                confidence=conf,
+                                source=src,
+                            )
+                        )
+
+        # 7. Addresses
+        if PIICategory.ADDRESS.value in enabled:
+            for pat, conf, src in [
+                (_RE_TW_ADDRESS, 0.95, "regex"),
+                (_RE_CN_ADDRESS, 0.93, "regex"),
+                (_RE_HK_ADDRESS, 0.91, "regex"),
+                (_RE_EN_ADDRESS, 0.90, "regex"),
+                (_RE_TW_PARTIAL_ADDR, 0.87, "regex"),
+            ]:
+                for m in pat.finditer(text):
+                    val = m.group(0).strip()
+                    if len(val) >= 6:
+                        spans.append(
+                            TextSpan(
+                                start=m.start(),
+                                end=m.start() + len(val),
+                                category=PIICategory.ADDRESS.value,
+                                text=val,
+                                confidence=conf,
+                                source=src,
+                            )
+                        )
+            for a_start, a_end in detect_en_abbrev_addresses(text):
+                spans.append(
+                    TextSpan(
+                        start=a_start,
+                        end=a_end,
+                        category=PIICategory.ADDRESS.value,
+                        text=text[a_start:a_end],
+                        confidence=0.90,
+                        source="regex_abbrev",
+                    )
+                )
+            for m in _RE_ADDR_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                # Trim at common trailing field labels
+                for bw in _FIELD_BOUNDARY_WORDS:
+                    idx = val.find(bw)
+                    if idx > 2:
+                        val = val[:idx].strip()
+                if len(val) >= 5:
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.start(1) + len(val),
+                            category=PIICategory.ADDRESS.value,
+                            text=val,
+                            confidence=0.89,
+                            source="context",
+                        )
+                    )
+
+        # 8. Birthdate (context-required to avoid false positives on invoice/log dates)
+        if PIICategory.BIRTHDATE.value in enabled:
+            for m in _RE_BIRTHDATE_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.start(1) + len(val),
+                        category=PIICategory.BIRTHDATE.value,
+                        text=val,
+                        confidence=0.92,
+                        source="context",
+                    )
+                )
+
+        # 9. Names (Layer 1: Context labels, Layer 2: Salutations, Layer 3: jieba nr + surname filter)
+        if PIICategory.NAME.value in enabled:
+            for m in _RE_NAME_CONTEXT_CJK.finditer(text):
+                val = m.group(1).strip()
+                if val not in _NAME_STOPWORDS and len(val) >= 2:
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.NAME.value,
+                            text=val,
+                            confidence=0.94,
+                            source="context",
+                        )
+                    )
+            for m in _RE_NAME_CONTEXT_EN.finditer(text):
+                val = m.group(1).strip()
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.NAME.value,
+                        text=val,
+                        confidence=0.92,
+                        source="context",
+                    )
+                )
+            for m in _RE_SALUTATION.finditer(text):
+                cand = m.group(1)
+                # Try shortest valid suffix of length 2 or 3 matching common Chinese surname
+                matched_name: tuple[int, str] | None = None
+                for length in (3, 2):
+                    if len(cand) >= length:
+                        sub = cand[-length:]
+                        if _looks_like_chinese_name(sub):
+                            matched_name = (m.end(1) - length, sub)
+                            break
+                if matched_name is not None:
+                    start_idx, name_val = matched_name
+                    spans.append(
+                        TextSpan(
+                            start=start_idx,
+                            end=start_idx + len(name_val),
+                            category=PIICategory.NAME.value,
+                            text=name_val,
+                            confidence=0.88,
+                            source="salutation",
+                        )
+                    )
+
+            if _JIEBA_AVAILABLE and pseg is not None:
+                try:
+                    offset = 0
+                    for word, flag in pseg.cut(text):
+                        w_len = len(word)
+                        if flag == "nr" and _looks_like_chinese_name(word):
+                            spans.append(
+                                TextSpan(
+                                    start=offset,
+                                    end=offset + w_len,
+                                    category=PIICategory.NAME.value,
+                                    text=word,
+                                    confidence=0.78,
+                                    source="ner",
+                                )
+                            )
+                        offset += w_len
+                except Exception:
+                    pass
+
+        return _resolve_overlaps(spans)
+
+    def redact_text(
+        self,
+        text: str,
+        categories: set[str] | None = None,
+        custom_keywords: list[str] | None = None,
+        excluded_originals: set[str] | None = None,
+    ) -> tuple[str, list[dict]]:
+        """Replace detected PII with deterministic placeholders and return mapping list."""
+        spans = self.detect_text(text, categories=categories, custom_keywords=custom_keywords)
+        excluded = {item.strip() for item in (excluded_originals or set()) if item.strip()}
+
+        filtered_spans = [s for s in spans if s.text.strip() not in excluded]
+        if not filtered_spans:
+            return text, []
+
+        category_counters: dict[str, int] = {}
+        original_to_info: dict[tuple[str, str], dict] = {}
+
+        # Assign placeholders deterministically by first appearance
+        for sp in filtered_spans:
+            norm_key = (sp.category, sp.text.strip())
+            if norm_key not in original_to_info:
+                meta = CATEGORY_LOOKUP.get(sp.category, {})
+                tag = meta.get("placeholder_tag", sp.category)
+                label = meta.get("label", sp.category)
+                category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
+                placeholder = f"[{tag}_{category_counters[sp.category]}]"
+                original_to_info[norm_key] = {
+                    "placeholder": placeholder,
+                    "original": sp.text,
+                    "category": sp.category,
+                    "label": label,
+                    "count": 0,
+                    "spans": [],
+                }
+            info = original_to_info[norm_key]
+            info["count"] += 1
+            info["spans"].append({"start": sp.start, "end": sp.end})
+
+        # Build redacted output in reverse span order
+        parts: list[str] = []
+        cursor = 0
+        for sp in filtered_spans:
+            parts.append(text[cursor:sp.start])
+            info = original_to_info[(sp.category, sp.text.strip())]
+            parts.append(info["placeholder"])
+            cursor = sp.end
+        parts.append(text[cursor:])
+
+        return "".join(parts), list(original_to_info.values())
+
+    @staticmethod
+    def restore_text(text: str, mappings: list[dict]) -> str:
+        """Restore placeholders back to original sensitive values."""
+        if not text or not mappings:
+            return text
+        restored = text
+        # Sort longest placeholder first to prevent prefix collisions ([姓名_1] vs [姓名_10])
+        ordered = sorted(
+            mappings,
+            key=lambda m: len(str(m.get("placeholder", ""))),
+            reverse=True,
+        )
+        for item in ordered:
+            ph = str(item.get("placeholder", ""))
+            orig = str(item.get("original", ""))
+            if ph:
+                restored = restored.replace(ph, orig)
+        return restored
