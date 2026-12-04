@@ -488,8 +488,14 @@ class PIIDetector:
                 ip_val = m.group(1)
                 if ip_val in {"127.0.0.1", "0.0.0.0", "255.255.255.255"}:
                     continue
-                prefix = text[max(0, m.start(1) - 2):m.start(1)].lower()
-                if prefix.endswith("v") or prefix.endswith("v."):
+                prefix = text[max(0, m.start(1) - 3):m.start(1)].lower()
+                suffix = text[m.end(1):min(len(text), m.end(1) + 6)].lower()
+                if (
+                    prefix.endswith("v")
+                    or prefix.endswith("v.")
+                    or re.search(r"[a-z0-9_][\-_]$", prefix)
+                    or re.match(r"^(?:[\-_](?:cp|py)\d|\.(?:whl|tar|zip|gz))", suffix)
+                ):
                     continue
                 spans.append(
                     TextSpan(

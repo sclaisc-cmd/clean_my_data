@@ -6,7 +6,7 @@
 
 ## 系統需求
 
-- **Python 3.10 以上版本**（已於 Python 3.14 驗證）
+- **Python 3.10–3.14**（已於 Windows 與 macOS Apple Silicon Python 3.14 驗證；`onnxruntime` 目前尚未支援 Python 3.15）
 - 支援 Windows、macOS、Linux
 
 ---
@@ -22,9 +22,13 @@
 .\.venv\Scripts\python.exe run.py
 ```
 
-### macOS / Linux
+### macOS
+1. **雙擊 `start.command`**（會自動尋找 Python 3.14～3.10 建立虛擬環境並開啟瀏覽器）。
+   - 若透過 GitHub「Download ZIP」下載，首次使用需先在終端機執行一次 `chmod +x start.command`，或在檔案上按右鍵選「打開」。
+
+### macOS / Linux（命令列）
 ```bash
-python3 -m venv .venv
+python3.14 -m venv .venv   # 或使用系統的 python3（3.10–3.14）
 source .venv/bin/activate
 pip install -r requirements.txt
 python run.py

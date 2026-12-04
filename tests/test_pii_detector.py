@@ -68,7 +68,7 @@ def test_detect_financial_secrets_birthdate_and_custom():
     sample = (
         "卡號 4111-1111-1111-1111，銀行帳號：123456789012，統編：04595257。\n"
         "金鑰 sk-proj-1234567890abcdefghij，Google Key AIzaSyD12345678901234567890123456789012，\n"
-        "GitHub ghp_1234567890123456789012345678901234，IP 10.24.55.8，版本 v1.2.3.4。\n"
+        "GitHub ghp_1234567890123456789012345678901234，IP 10.24.55.8，版本 v1.2.3.4，套件 opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl。\n"
         "出生日期：1992/08/15，出貨日期：2026/12/03，專案：PhoenixSecret。"
     )
     spans = detector.detect_text(sample, custom_keywords=["PhoenixSecret"])
@@ -84,6 +84,7 @@ def test_detect_financial_secrets_birthdate_and_custom():
     assert "sk-proj-1234567890abcdefghij" in secrets
     assert "10.24.55.8" in secrets
     assert "1.2.3.4" not in secrets
+    assert "5.1.0.95" not in secrets
 
     birthdates = by_cat.get(PIICategory.BIRTHDATE.value, [])
     assert "1992/08/15" in birthdates
