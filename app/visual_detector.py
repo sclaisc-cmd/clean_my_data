@@ -1,7 +1,8 @@
-"""Offline visual PII detector for faces, QR codes, and barcodes."""
+"""Offline visual PII detector for faces (OpenCV YuNet), QR codes, and barcodes."""
 
 from __future__ import annotations
 
+import threading
 import uuid
 from pathlib import Path
 
@@ -17,6 +18,8 @@ try:
 except Exception:
     zxingcpp = None
     _ZXING_AVAILABLE = False
+
+_YUNET_MODEL_PATH = Path(__file__).resolve().parent / "assets" / "face_detection_yunet_2023mar.onnx"
 
 
 def _iou(box_a: list[int], box_b: list[int]) -> float:
@@ -58,17 +61,34 @@ def _clamp_box(x1: int, y1: int, x2: int, y2: int, w: int, h: int) -> list[int]:
 
 
 class VisualDetector:
-    """Detects faces and QR/barcodes using bundled OpenCV models (100% offline)."""
+    """Detects faces (OpenCV YuNet ONNX) and QR/barcodes (100% offline)."""
 
     def __init__(self) -> None:
+        self._yunet_lock = threading.Lock()
+        self._yunet = None
+        if hasattr(cv2, "FaceDetectorYN") and _YUNET_MODEL_PATH.is_file():
+            try:
+                self._yunet = cv2.FaceDetectorYN.create(
+                    str(_YUNET_MODEL_PATH),
+                    "",
+                    (320, 320),
+                    0.6,
+                    0.3,
+                    500,
+                )
+            except Exception:
+                self._yunet = None
+
+        # Optional Haar cascade fallback if YuNet is unavailable
         self._face_cascades: list[cv2.CascadeClassifier] = []
-        haar_dir = Path(getattr(cv2.data, "haarcascades", ""))
-        for fname in ("haarcascade_frontalface_alt2.xml", "haarcascade_frontalface_default.xml"):
-            fpath = haar_dir / fname
-            if fpath.is_file():
-                clf = cv2.CascadeClassifier(str(fpath))
-                if not clf.empty():
-                    self._face_cascades.append(clf)
+        if self._yunet is None:
+            haar_dir = Path(getattr(cv2.data, "haarcascades", ""))
+            for fname in ("haarcascade_frontalface_alt2.xml", "haarcascade_frontalface_default.xml"):
+                fpath = haar_dir / fname
+                if fpath.is_file():
+                    clf = cv2.CascadeClassifier(str(fpath))
+                    if not clf.empty():
+                        self._face_cascades.append(clf)
 
         self._qr_detector = cv2.QRCodeDetector()
         self._barcode_detector = None
@@ -78,13 +98,67 @@ class VisualDetector:
             except Exception:
                 self._barcode_detector = None
 
+    @property
+    def face_detector_ready(self) -> bool:
+        return self._yunet is not None or bool(self._face_cascades)
+
     def detect_faces(self, image_bgr: np.ndarray) -> list[DetectionBox]:
-        if image_bgr is None or image_bgr.size == 0 or not self._face_cascades:
+        if image_bgr is None or image_bgr.size == 0 or not self.face_detector_ready:
             return []
         h, w = image_bgr.shape[:2]
+        label = CATEGORY_LOOKUP[PIICategory.FACE.value]["label"]
+
+        if self._yunet is not None:
+            # Downscale very large photos (e.g. 4000px phone JPG) for speed & anchor accuracy
+            max_side = 1280
+            scale = 1.0
+            if max(h, w) > max_side:
+                scale = max_side / float(max(h, w))
+                rw = max(1, int(round(w * scale)))
+                rh = max(1, int(round(h * scale)))
+                work_img = cv2.resize(image_bgr, (rw, rh), interpolation=cv2.INTER_AREA)
+            else:
+                rw, rh = w, h
+                work_img = image_bgr
+
+            with self._yunet_lock:
+                self._yunet.setInputSize((rw, rh))
+                _, faces = self._yunet.detect(work_img)
+
+            if faces is None or len(faces) == 0:
+                return []
+
+            results: list[DetectionBox] = []
+            for row in faces:
+                fx, fy, fw, fh = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+                score = float(row[-1]) if len(row) >= 15 else 0.85
+                if fw < 8 or fh < 8:
+                    continue
+                x1 = int(round(fx / scale))
+                y1 = int(round(fy / scale))
+                bw = int(round(fw / scale))
+                bh = int(round(fh / scale))
+                pad_x = int(round(bw * 0.08))
+                pad_top = int(round(bh * 0.12))
+                pad_bottom = int(round(bh * 0.08))
+                box = _clamp_box(x1 - pad_x, y1 - pad_top, x1 + bw + pad_x, y1 + bh + pad_bottom, w, h)
+                results.append(
+                    DetectionBox(
+                        id=f"face_{uuid.uuid4().hex[:8]}",
+                        category=PIICategory.FACE.value,
+                        label=label,
+                        text="偵測到人臉",
+                        bbox=box,
+                        confidence=round(min(0.99, max(0.5, score)), 3),
+                        source="face_yunet",
+                        enabled=True,
+                    )
+                )
+            return results
+
+        # Haar cascade fallback
         gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         gray = cv2.equalizeHist(gray)
-
         raw_boxes: list[list[int]] = []
         min_side = max(24, int(min(h, w) * 0.04))
         for clf in self._face_cascades:
@@ -101,7 +175,6 @@ class VisualDetector:
                     raw_boxes.append(_clamp_box(x - pad_x, y - pad_y, x + bw + pad_x, y + bh + pad_y, w, h))
 
         merged = _nms_boxes(raw_boxes, iou_threshold=0.35)
-        label = CATEGORY_LOOKUP[PIICategory.FACE.value]["label"]
         return [
             DetectionBox(
                 id=f"face_{uuid.uuid4().hex[:8]}",

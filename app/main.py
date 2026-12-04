@@ -12,7 +12,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.image_processor import SESSION_STORE, analyze_image, redact_image
+from app.image_processor import SESSION_STORE, _VISUAL, analyze_image, redact_image
 from app.models import (
     CATEGORY_META,
     ImageAnalyzeResponse,
@@ -64,7 +64,7 @@ async def health() -> dict:
         "offline": True,
         "features": {
             "ocr": ocr_ready,
-            "face": True,
+            "face": _VISUAL.face_detector_ready,
             "barcode": True,
             "pdf": True,
             "ner": _JIEBA_AVAILABLE,

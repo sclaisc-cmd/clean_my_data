@@ -78,6 +78,7 @@ def test_image_analyze_redact_and_strip_exif():
 
 def test_visual_detector_on_synthetic_image():
     vd = VisualDetector()
+    assert vd.face_detector_ready is True
     blank = np.full((240, 240, 3), 255, dtype=np.uint8)
     assert vd.detect_faces(blank) == []
     assert vd.detect_barcodes_and_qr(blank) == []
