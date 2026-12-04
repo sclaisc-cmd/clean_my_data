@@ -27,7 +27,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.ID_NUMBER.value,
         "label": "證件號碼",
+        "label_en": "ID Number",
         "placeholder_tag": "證件",
+        "placeholder_tag_en": "ID",
         "color": "#ef4444",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -35,7 +37,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.PHONE.value,
         "label": "電話號碼",
+        "label_en": "Phone",
         "placeholder_tag": "電話",
+        "placeholder_tag_en": "PHONE",
         "color": "#f97316",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -43,7 +47,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.EMAIL.value,
         "label": "電子郵件",
+        "label_en": "Email",
         "placeholder_tag": "Email",
+        "placeholder_tag_en": "EMAIL",
         "color": "#eab308",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -51,7 +57,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.ADDRESS.value,
         "label": "地址",
+        "label_en": "Address",
         "placeholder_tag": "地址",
+        "placeholder_tag_en": "ADDRESS",
         "color": "#a855f7",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -59,7 +67,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.NAME.value,
         "label": "姓名",
+        "label_en": "Name",
         "placeholder_tag": "姓名",
+        "placeholder_tag_en": "NAME",
         "color": "#3b82f6",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -67,7 +77,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.FINANCIAL.value,
         "label": "金融／卡號",
+        "label_en": "Financial / Card",
         "placeholder_tag": "金融",
+        "placeholder_tag_en": "FINANCIAL",
         "color": "#ec4899",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -75,7 +87,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.SECRET.value,
         "label": "金鑰／IP",
+        "label_en": "Secret / IP",
         "placeholder_tag": "機密",
+        "placeholder_tag_en": "SECRET",
         "color": "#06b6d4",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -83,7 +97,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.BIRTHDATE.value,
         "label": "出生日期",
+        "label_en": "Birthdate",
         "placeholder_tag": "生日",
+        "placeholder_tag_en": "DOB",
         "color": "#64748b",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -91,7 +107,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.FACE.value,
         "label": "人臉",
+        "label_en": "Face",
         "placeholder_tag": "人臉",
+        "placeholder_tag_en": "FACE",
         "color": "#10b981",
         "default_enabled": True,
         "applies_to": ["image", "pdf"],
@@ -99,7 +117,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.BARCODE_QR.value,
         "label": "條碼／QR",
+        "label_en": "Barcode / QR",
         "placeholder_tag": "條碼",
+        "placeholder_tag_en": "CODE",
         "color": "#6366f1",
         "default_enabled": True,
         "applies_to": ["image", "pdf"],
@@ -107,7 +127,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.CUSTOM.value,
         "label": "自訂關鍵字",
+        "label_en": "Custom",
         "placeholder_tag": "自訂",
+        "placeholder_tag_en": "CUSTOM",
         "color": "#14b8a6",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
@@ -115,7 +137,9 @@ CATEGORY_META: list[dict] = [
     {
         "id": PIICategory.MANUAL.value,
         "label": "手動標記",
+        "label_en": "Manual",
         "placeholder_tag": "手動",
+        "placeholder_tag_en": "MANUAL",
         "color": "#f43f5e",
         "default_enabled": True,
         "applies_to": ["image", "pdf"],
@@ -152,6 +176,7 @@ class TextRedactRequest(BaseModel):
     categories: list[str] | None = None
     custom_keywords: list[str] = Field(default_factory=list)
     excluded_originals: list[str] = Field(default_factory=list)
+    lang: Literal["zh", "en"] = "zh"
 
 
 class TextMapping(BaseModel):

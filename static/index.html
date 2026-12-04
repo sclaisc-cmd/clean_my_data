@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Clean My Data — 本地離線個資去敏工具</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=1.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,22 +18,27 @@
         </div>
         <div>
           <div class="brand-title">Clean My Data</div>
-          <div class="brand-sub">問 AI 前的本地個資去敏工作室</div>
+          <div class="brand-sub" data-i18n="brand_sub">問 AI 前的本地個資去敏工作室</div>
         </div>
-        <span class="offline-badge" title="所有 OCR、偵測與遮蔽皆在 127.0.0.1 本機完成，不上傳任何資料">
-          <span class="dot-online"></span> 100% 本地離線模式
+        <span class="offline-badge" data-i18n-title="offline_tooltip" title="所有 OCR、偵測與遮蔽皆在 127.0.0.1 本機完成，不上傳任何資料">
+          <span class="dot-online"></span>
+          <span data-i18n="offline_badge">100% 本地離線模式</span>
         </span>
       </div>
 
-      <nav class="mode-tabs" role="tablist" aria-label="功能模式">
-        <button class="tab-btn active" data-mode="image" role="tab" aria-selected="true">圖片去敏</button>
-        <button class="tab-btn" data-mode="text" role="tab" aria-selected="false">文字去敏／還原</button>
-        <button class="tab-btn" data-mode="pdf" role="tab" aria-selected="false">PDF 去敏</button>
+      <nav class="mode-tabs" role="tablist" aria-label="Mode">
+        <button class="tab-btn active" data-mode="image" role="tab" aria-selected="true" data-i18n="tab_image">圖片去敏</button>
+        <button class="tab-btn" data-mode="text" role="tab" aria-selected="false" data-i18n="tab_text">文字去敏／還原</button>
+        <button class="tab-btn" data-mode="pdf" role="tab" aria-selected="false" data-i18n="tab_pdf">PDF 去敏</button>
       </nav>
 
       <div class="topbar-actions">
-        <button id="btn-clear-all" class="btn btn-ghost" title="清除記憶體暫存與目前工作內容">清除暫存</button>
-        <button id="btn-shutdown" class="btn btn-danger-ghost" title="清除暫存並關閉本機程式">退出程式</button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="zh">繁中</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+        </div>
+        <button id="btn-clear-all" class="btn btn-ghost" data-i18n="btn_clear" data-i18n-title="btn_clear_title" title="清除記憶體暫存與目前工作內容">清除暫存</button>
+        <button id="btn-shutdown" class="btn btn-danger-ghost" data-i18n="btn_shutdown" data-i18n-title="btn_shutdown_title" title="清除暫存並關閉本機程式">退出程式</button>
       </div>
     </header>
 
@@ -41,10 +46,10 @@
       <aside class="sidebar">
         <section class="panel-section">
           <div class="section-header">
-            <h2>偵測類別</h2>
+            <h2 data-i18n="sec_categories">偵測類別</h2>
             <div class="mini-actions">
-              <button id="btn-cat-all" class="link-btn" type="button">全選</button>
-              <button id="btn-cat-none" class="link-btn" type="button">全關</button>
+              <button id="btn-cat-all" class="link-btn" type="button" data-i18n="btn_select_all">全選</button>
+              <button id="btn-cat-none" class="link-btn" type="button" data-i18n="btn_select_none">全關</button>
             </div>
           </div>
           <div id="category-list" class="category-list"></div>
@@ -52,57 +57,58 @@
 
         <section class="panel-section">
           <div class="section-header">
-            <h2>自訂敏感詞</h2>
+            <h2 data-i18n="sec_custom">自訂敏感詞</h2>
           </div>
           <textarea
             id="custom-keywords-input"
             class="custom-textarea"
             rows="3"
+            data-i18n-placeholder="custom_placeholder"
             placeholder="每行或以逗號分隔輸入（例如：公司名稱、專案代號、特定人名）"
           ></textarea>
-          <button id="btn-reanalyze" class="btn btn-secondary btn-full" type="button">套用設定並重新偵測</button>
+          <button id="btn-reanalyze" class="btn btn-secondary btn-full" type="button" data-i18n="btn_reanalyze">套用設定並重新偵測</button>
         </section>
 
         <section class="panel-section" id="redaction-style-panel">
           <div class="section-header">
-            <h2>遮蔽樣式</h2>
+            <h2 data-i18n="sec_style">遮蔽樣式</h2>
           </div>
-          <div class="style-pills" role="group" aria-label="遮蔽樣式">
-            <button type="button" class="pill-btn active" data-style="solid">實心色塊</button>
-            <button type="button" class="pill-btn" data-style="mosaic">馬賽克</button>
-            <button type="button" class="pill-btn" data-style="blur">高斯模糊</button>
+          <div class="style-pills" role="group" aria-label="Redaction style">
+            <button type="button" class="pill-btn active" data-style="solid" data-i18n="style_solid">實心色塊</button>
+            <button type="button" class="pill-btn" data-style="mosaic" data-i18n="style_mosaic">馬賽克</button>
+            <button type="button" class="pill-btn" data-style="blur" data-i18n="style_blur">高斯模糊</button>
           </div>
 
           <div id="style-opt-solid" class="style-opt">
-            <span class="opt-label">色塊顏色</span>
+            <span class="opt-label" data-i18n="opt_color">色塊顏色</span>
             <div class="color-swatches">
-              <button type="button" class="swatch active" data-color="#111827" style="background:#111827" title="純黑"></button>
-              <button type="button" class="swatch" data-color="#475569" style="background:#475569" title="深灰"></button>
-              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="純白"></button>
+              <button type="button" class="swatch active" data-color="#111827" style="background:#111827" data-i18n-title="color_black" title="純黑"></button>
+              <button type="button" class="swatch" data-color="#475569" style="background:#475569" data-i18n-title="color_gray" title="深灰"></button>
+              <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" data-i18n-title="color_white" title="純白"></button>
             </div>
           </div>
 
           <div id="style-opt-mosaic" class="style-opt hidden">
-            <label class="opt-label" for="mosaic-slider">顆粒度：<span id="mosaic-val">12</span> px</label>
+            <label class="opt-label" for="mosaic-slider"><span data-i18n="opt_mosaic">顆粒度：</span><span id="mosaic-val">12</span> px</label>
             <input id="mosaic-slider" type="range" min="4" max="40" value="12" />
           </div>
 
           <div id="style-opt-blur" class="style-opt hidden">
-            <label class="opt-label" for="blur-slider">模糊強度：<span id="blur-val">25</span></label>
+            <label class="opt-label" for="blur-slider"><span data-i18n="opt_blur">模糊強度：</span><span id="blur-val">25</span></label>
             <input id="blur-slider" type="range" min="5" max="65" step="2" value="25" />
           </div>
         </section>
 
         <section class="panel-section detection-section" id="detection-list-panel">
           <div class="section-header">
-            <h2>偵測項目 (<span id="det-count">0</span>)</h2>
+            <h2><span data-i18n="sec_detections">偵測項目</span> (<span id="det-count">0</span>)</h2>
             <div class="mini-actions">
-              <button id="btn-box-all" class="link-btn" type="button">全啟用</button>
-              <button id="btn-box-none" class="link-btn" type="button">全取消</button>
+              <button id="btn-box-all" class="link-btn" type="button" data-i18n="btn_enable_all">全啟用</button>
+              <button id="btn-box-none" class="link-btn" type="button" data-i18n="btn_disable_all">全取消</button>
             </div>
           </div>
           <div id="detection-list" class="detection-list">
-            <div class="empty-hint">載入圖片或 PDF 後，偵測到的敏感區域會顯示於此。</div>
+            <div class="empty-hint" data-i18n="det_empty_initial">載入圖片或 PDF 後，偵測到的敏感區域會顯示於此。</div>
           </div>
         </section>
       </aside>
@@ -119,10 +125,10 @@
                   <path d="M21 15l-5-5L5 21"/>
                 </svg>
               </div>
-              <h3>按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 直接貼上截圖，或拖放圖片至此</h3>
-              <p>自動執行本機 OCR、繁簡中英文個資偵測、人臉與 QR Code／條碼辨識</p>
+              <h3 id="drop-image-title">按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 直接貼上截圖，或拖放圖片至此</h3>
+              <p data-i18n="drop_image_desc">自動執行本機 OCR、繁簡中英文個資偵測、人臉與 QR Code／條碼辨識</p>
               <div class="drop-actions">
-                <label class="btn btn-primary" for="image-file-input">選擇圖片檔案</label>
+                <label class="btn btn-primary" for="image-file-input" data-i18n="btn_choose_image">選擇圖片檔案</label>
                 <input id="image-file-input" type="file" accept="image/*" hidden />
               </div>
             </div>
@@ -138,10 +144,10 @@
                   <path d="M9 11h6"/>
                 </svg>
               </div>
-              <h3>拖放 PDF 文件至此，或點擊選擇檔案</h3>
-              <p>支援內嵌文字層與掃描型 PDF，逐頁確認後匯出為「純影像光柵化 PDF」，徹底清除隱藏文字與中繼資料</p>
+              <h3 data-i18n="drop_pdf_title">拖放 PDF 文件至此，或點擊選擇檔案</h3>
+              <p data-i18n="drop_pdf_desc">支援內嵌文字層與掃描型 PDF，逐頁確認後匯出為「純影像光柵化 PDF」，徹底清除隱藏文字與中繼資料</p>
               <div class="drop-actions">
-                <label class="btn btn-primary" for="pdf-file-input">選擇 PDF 檔案</label>
+                <label class="btn btn-primary" for="pdf-file-input" data-i18n="btn_choose_pdf">選擇 PDF 檔案</label>
                 <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" hidden />
               </div>
             </div>
@@ -150,42 +156,42 @@
           <div id="editor-shell" class="editor-shell hidden">
             <div class="editor-toolbar">
               <div class="toolbar-group">
-                <button id="btn-view-boxes" type="button" class="tool-btn active">標記框檢視</button>
-                <button id="btn-view-preview" type="button" class="tool-btn">即時遮蔽預覽</button>
+                <button id="btn-view-boxes" type="button" class="tool-btn active" data-i18n="btn_view_boxes">標記框檢視</button>
+                <button id="btn-view-preview" type="button" class="tool-btn" data-i18n="btn_view_preview">即時遮蔽預覽</button>
                 <span class="toolbar-sep"></span>
-                <button id="btn-draw-mode" type="button" class="tool-btn" title="也可直接在空白處拖曳框選">+ 手動補框</button>
-                <button id="btn-undo-manual" type="button" class="tool-btn" title="復原最後一個手動框">復原補框</button>
+                <button id="btn-draw-mode" type="button" class="tool-btn" data-i18n="btn_draw_mode" data-i18n-title="btn_draw_mode_title" title="也可直接在空白處拖曳框選">+ 手動補框</button>
+                <button id="btn-undo-manual" type="button" class="tool-btn" data-i18n="btn_undo_manual" data-i18n-title="btn_undo_manual_title" title="復原最後一個手動框">復原補框</button>
               </div>
 
               <div id="pdf-pager" class="toolbar-group hidden">
-                <button id="btn-pdf-prev" type="button" class="tool-btn">上一頁</button>
+                <button id="btn-pdf-prev" type="button" class="tool-btn" data-i18n="btn_prev_page">上一頁</button>
                 <span id="pdf-page-indicator" class="page-indicator">第 1 / 1 頁</span>
-                <button id="btn-pdf-next" type="button" class="tool-btn">下一頁</button>
+                <button id="btn-pdf-next" type="button" class="tool-btn" data-i18n="btn_next_page">下一頁</button>
               </div>
 
               <div class="toolbar-group">
                 <button id="btn-zoom-out" type="button" class="tool-btn">-</button>
-                <button id="btn-zoom-fit" type="button" class="tool-btn">適應</button>
+                <button id="btn-zoom-fit" type="button" class="tool-btn" data-i18n="btn_zoom_fit">適應</button>
                 <button id="btn-zoom-in" type="button" class="tool-btn">+</button>
                 <span id="zoom-label" class="zoom-label">100%</span>
               </div>
 
               <div class="toolbar-group" id="image-export-actions">
-                <label class="btn btn-ghost btn-sm" for="image-file-replace">換一張</label>
+                <label class="btn btn-ghost btn-sm" for="image-file-replace" data-i18n="btn_replace_image">換一張</label>
                 <input id="image-file-replace" type="file" accept="image/*" hidden />
-                <button id="btn-copy-image" type="button" class="btn btn-primary btn-sm">複製遮蔽圖片</button>
-                <button id="btn-download-image" type="button" class="btn btn-secondary btn-sm">下載 PNG</button>
+                <button id="btn-copy-image" type="button" class="btn btn-primary btn-sm" data-i18n="btn_copy_image">複製遮蔽圖片</button>
+                <button id="btn-download-image" type="button" class="btn btn-secondary btn-sm" data-i18n="btn_download_image">下載 PNG</button>
               </div>
 
               <div class="toolbar-group hidden" id="pdf-export-actions">
-                <label class="btn btn-ghost btn-sm" for="pdf-file-replace">換一份 PDF</label>
+                <label class="btn btn-ghost btn-sm" for="pdf-file-replace" data-i18n="btn_replace_pdf">換一份 PDF</label>
                 <input id="pdf-file-replace" type="file" accept="application/pdf,.pdf" hidden />
-                <button id="btn-download-pdf" type="button" class="btn btn-primary btn-sm">匯出乾淨 PDF</button>
+                <button id="btn-download-pdf" type="button" class="btn btn-primary btn-sm" data-i18n="btn_download_pdf">匯出乾淨 PDF</button>
               </div>
             </div>
 
             <div class="canvas-tip">
-              <span>提示：點擊色框可快速切換「啟用／取消」以修正誤判；拖曳空白處可直接新增手動遮蔽框。</span>
+              <span data-i18n="canvas_tip">提示：點擊色框可快速切換「啟用／取消」以修正誤判；拖曳空白處可直接新增手動遮蔽框。</span>
             </div>
 
             <div id="canvas-viewport" class="canvas-viewport">
@@ -199,30 +205,32 @@
           <div class="text-grid">
             <div class="text-card">
               <div class="card-header">
-                <h3>原始文字（支援 Ctrl+V 直接貼上）</h3>
+                <h3 data-i18n="text_source_title">原始文字（支援 Ctrl+V 直接貼上）</h3>
                 <div class="card-actions">
-                  <button id="btn-text-sample" type="button" class="btn btn-ghost btn-sm">載入範例</button>
-                  <button id="btn-text-redact" type="button" class="btn btn-primary btn-sm">立即去敏</button>
+                  <button id="btn-text-sample" type="button" class="btn btn-ghost btn-sm" data-i18n="btn_text_sample">載入範例</button>
+                  <button id="btn-text-redact" type="button" class="btn btn-primary btn-sm" data-i18n="btn_text_redact">立即去敏</button>
                 </div>
               </div>
               <textarea
                 id="text-source"
                 class="code-textarea"
+                data-i18n-placeholder="text_source_placeholder"
                 placeholder="貼上準備問 AI 的對話紀錄、報表、Log 或程式碼片段（含姓名、電話、地址、身分證、API Key 等）..."
               ></textarea>
             </div>
 
             <div class="text-card">
               <div class="card-header">
-                <h3>去敏結果（可直接貼給 AI）</h3>
+                <h3 data-i18n="text_redacted_title">去敏結果（可直接貼給 AI）</h3>
                 <div class="card-actions">
-                  <button id="btn-copy-redacted-text" type="button" class="btn btn-primary btn-sm">複製去敏文字</button>
+                  <button id="btn-copy-redacted-text" type="button" class="btn btn-primary btn-sm" data-i18n="btn_copy_redacted_text">複製去敏文字</button>
                 </div>
               </div>
               <textarea
                 id="text-redacted"
                 class="code-textarea"
                 readonly
+                data-i18n-placeholder="text_redacted_placeholder"
                 placeholder="去敏後的文字會顯示在此，敏感資訊會被替換為一致的代號（例如 [姓名_1]、[電話_1]）..."
               ></textarea>
             </div>
@@ -230,30 +238,32 @@
 
           <div class="mapping-card">
             <div class="card-header">
-              <h3>代號對照表（僅保留於本機瀏覽器，不會傳給 AI）</h3>
-              <span id="mapping-summary" class="muted-text">尚未偵測到敏感資訊</span>
+              <h3 data-i18n="mapping_title">代號對照表（僅保留於本機瀏覽器，不會傳給 AI）</h3>
+              <span id="mapping-summary" class="muted-text" data-i18n="mapping_empty">尚未偵測到敏感資訊</span>
             </div>
             <div id="mapping-list" class="mapping-list"></div>
           </div>
 
           <div class="restore-card">
             <div class="card-header">
-              <h3>還原 AI 回覆（將 [姓名_1] 等代號還原成原始資料）</h3>
+              <h3 data-i18n="restore_title">還原 AI 回覆（將 [姓名_1] 等代號還原成原始資料）</h3>
               <div class="card-actions">
-                <button id="btn-restore-text" type="button" class="btn btn-secondary btn-sm">一鍵還原</button>
-                <button id="btn-copy-restored-text" type="button" class="btn btn-primary btn-sm">複製還原結果</button>
+                <button id="btn-restore-text" type="button" class="btn btn-secondary btn-sm" data-i18n="btn_restore_text">一鍵還原</button>
+                <button id="btn-copy-restored-text" type="button" class="btn btn-primary btn-sm" data-i18n="btn_copy_restored_text">複製還原結果</button>
               </div>
             </div>
             <div class="restore-grid">
               <textarea
                 id="text-ai-reply"
                 class="code-textarea small"
+                data-i18n-placeholder="restore_input_placeholder"
                 placeholder="把 AI 回答（含 [姓名_1]、[地址_1] 等代號）貼到這裡..."
               ></textarea>
               <textarea
                 id="text-restored"
                 class="code-textarea small"
                 readonly
+                data-i18n-placeholder="restore_output_placeholder"
                 placeholder="還原後的完整回覆會顯示於此..."
               ></textarea>
             </div>
@@ -270,6 +280,6 @@
 
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=1.1"></script>
 </body>
 </html>

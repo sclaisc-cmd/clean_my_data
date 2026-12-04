@@ -1,7 +1,242 @@
 (() => {
   "use strict";
 
+  const I18N = {
+    zh: {
+      page_title: "Clean My Data — 本地離線個資去敏工具",
+      brand_sub: "問 AI 前的本地個資去敏工作室",
+      offline_badge: "100% 本地離線模式",
+      offline_tooltip: "所有 OCR、偵測與遮蔽皆在 127.0.0.1 本機完成，不上傳任何資料",
+      tab_image: "圖片去敏",
+      tab_text: "文字去敏／還原",
+      tab_pdf: "PDF 去敏",
+      btn_clear: "清除暫存",
+      btn_clear_title: "清除記憶體暫存與目前工作內容",
+      btn_shutdown: "退出程式",
+      btn_shutdown_title: "清除暫存並關閉本機程式",
+      sec_categories: "偵測類別",
+      btn_select_all: "全選",
+      btn_select_none: "全關",
+      sec_custom: "自訂敏感詞",
+      custom_placeholder: "每行或以逗號分隔輸入（例如：公司名稱、專案代號、特定人名）",
+      btn_reanalyze: "套用設定並重新偵測",
+      sec_style: "遮蔽樣式",
+      style_solid: "實心色塊",
+      style_mosaic: "馬賽克",
+      style_blur: "高斯模糊",
+      opt_color: "色塊顏色",
+      color_black: "純黑",
+      color_gray: "深灰",
+      color_white: "純白",
+      opt_mosaic: "顆粒度：",
+      opt_blur: "模糊強度：",
+      sec_detections: "偵測項目",
+      btn_enable_all: "全啟用",
+      btn_disable_all: "全取消",
+      det_empty_initial: "載入圖片或 PDF 後，偵測到的敏感區域會顯示於此。",
+      det_empty_none: "目前沒有偵測到敏感區域；可在畫布拖曳新增手動框。",
+      drop_image_desc: "自動執行本機 OCR、繁簡中英文個資偵測、人臉與 QR Code／條碼辨識",
+      btn_choose_image: "選擇圖片檔案",
+      drop_pdf_title: "拖放 PDF 文件至此，或點擊選擇檔案",
+      drop_pdf_desc: "支援內嵌文字層與掃描型 PDF，逐頁確認後匯出為「純影像光柵化 PDF」，徹底清除隱藏文字與中繼資料",
+      btn_choose_pdf: "選擇 PDF 檔案",
+      btn_view_boxes: "標記框檢視",
+      btn_view_preview: "即時遮蔽預覽",
+      btn_draw_mode: "+ 手動補框",
+      btn_draw_mode_title: "也可直接在空白處拖曳框選",
+      btn_undo_manual: "復原補框",
+      btn_undo_manual_title: "復原最後一個手動框",
+      btn_prev_page: "上一頁",
+      btn_next_page: "下一頁",
+      btn_zoom_fit: "適應",
+      btn_replace_image: "換一張",
+      btn_copy_image: "複製遮蔽圖片",
+      btn_download_image: "下載 PNG",
+      btn_replace_pdf: "換一份 PDF",
+      btn_download_pdf: "匯出乾淨 PDF",
+      canvas_tip: "提示：點擊色框可快速切換「啟用／取消」以修正誤判；拖曳空白處可直接新增手動遮蔽框。",
+      text_source_title: "原始文字（支援 Ctrl+V 直接貼上）",
+      btn_text_sample: "載入範例",
+      btn_text_redact: "立即去敏",
+      text_source_placeholder: "貼上準備問 AI 的對話紀錄、報表、Log 或程式碼片段（含姓名、電話、地址、身分證、API Key 等）...",
+      text_redacted_title: "去敏結果（可直接貼給 AI）",
+      btn_copy_redacted_text: "複製去敏文字",
+      text_redacted_placeholder: "去敏後的文字會顯示在此，敏感資訊會被替換為一致的代號（例如 [姓名_1]、[電話_1]）...",
+      mapping_title: "代號對照表（僅保留於本機瀏覽器，不會傳給 AI）",
+      mapping_empty: "尚未偵測到敏感資訊",
+      restore_title: "還原 AI 回覆（將 [姓名_1] 等代號還原成原始資料）",
+      btn_restore_text: "一鍵還原",
+      btn_copy_restored_text: "複製還原結果",
+      restore_input_placeholder: "把 AI 回答（含 [姓名_1]、[地址_1] 等代號）貼到這裡...",
+      restore_output_placeholder: "還原後的完整回覆會顯示於此...",
+      loading_default: "正在本機分析敏感資訊...",
+      loading_image: "正在執行本機 OCR、敏感詞、人臉與條碼偵測...",
+      loading_pdf: "正在解析 PDF 各頁內容與敏感資訊...",
+      loading_pdf_export: "正在產生純影像光柵化 PDF（移除文字層與中繼資料）...",
+      toast_cat_err: "無法讀取類別設定：",
+      toast_invalid_img: "請選擇有效的圖片檔案",
+      toast_img_err: "圖片解析失敗",
+      toast_img_done: (n) => `偵測完成，共找到 ${n} 處敏感資訊`,
+      toast_no_img: "尚未載入圖片",
+      toast_export_err: "輸出失敗",
+      toast_copy_img_ok: "已複製遮蔽後圖片，可直接 Ctrl+V 貼給 AI！",
+      toast_copy_img_unsupported: "目前瀏覽器環境不支援寫入圖片至剪貼簿，請改用「下載 PNG」",
+      toast_copy_img_fail: (msg) => `剪貼簿寫入受限：${msg}（可改點「下載 PNG」）`,
+      toast_dl_img_ok: "已匯出無 EXIF 中繼資料的乾淨圖片",
+      toast_pdf_err: "PDF 解析失敗",
+      toast_pdf_done: (pages, hits) => `PDF 解析完成（共 ${pages} 頁，找到 ${hits} 處敏感資訊）`,
+      toast_pdf_export_err: "PDF 匯出失敗",
+      toast_pdf_export_ok: "已匯出乾淨 PDF（無隱藏文字層與中繼資料）",
+      toast_settings_updated: "已更新偵測設定",
+      toast_no_manual_undo: "沒有可復原的手動框",
+      toast_text_err: "文字去敏失敗",
+      toast_restore_err: "還原失敗",
+      toast_restore_ok: "已還原 AI 回覆內容",
+      toast_copy_text_ok: "已複製去敏後文字，可直接貼給 AI！",
+      toast_copy_restored_ok: "已複製還原後的完整回覆",
+      toast_cleared: "已清除所有暫存資料",
+      tag_skipped: (lbl) => `${lbl} (略過)`,
+      del_manual_title: "刪除此手動框",
+      manual_label: "手動標記",
+      manual_region: (w, h) => `手動區域 (${w}×${h})`,
+      pdf_page_label: (cur, total, hits) => `第 ${cur} / ${total} 頁（本頁 ${hits} 處）`,
+      mapping_count: (n) => `已替換 ${n} 組敏感資料`,
+      mapping_skip: "略過",
+      mapping_skipped_prefix: (s) => `已略過：${s}`,
+      mapping_restore_mask: "恢復遮蔽",
+      shutdown_title: "Clean My Data 已安全關閉",
+      shutdown_desc: "所有記憶體暫存已清除，本機服務與命令視窗已結束，您現在可以關閉此分頁。",
+      sample_text:
+        "申請人姓名：陳志明，身分證字號：A123456789，出生日期：1990/05/12。\n" +
+        "聯絡手機：0912-345-678，Email：ming.chen@example.com\n" +
+        "通訊地址：台北市信義區松仁路100號12樓\n" +
+        "備註：請王小美小姐協助確認 API Key sk-proj-abc12345678901234567890 與主機 192.168.10.25 連線設定。",
+    },
+    en: {
+      page_title: "Clean My Data — Local Offline PII Redaction Tool",
+      brand_sub: "Local PII Redaction Studio Before Sharing with AI",
+      offline_badge: "100% Local Offline",
+      offline_tooltip: "All OCR, detection, and redaction run locally on 127.0.0.1 with zero uploads",
+      tab_image: "Image Redact",
+      tab_text: "Text Redact / Restore",
+      tab_pdf: "PDF Redact",
+      btn_clear: "Clear",
+      btn_clear_title: "Clear all in-memory sessions and current workspace",
+      btn_shutdown: "Exit",
+      btn_shutdown_title: "Clear memory and shut down the local server",
+      sec_categories: "Detection Categories",
+      btn_select_all: "All",
+      btn_select_none: "None",
+      sec_custom: "Custom Keywords",
+      custom_placeholder: "Separate by newline or comma (e.g. company name, project codename, specific names)",
+      btn_reanalyze: "Apply & Re-detect",
+      sec_style: "Redaction Style",
+      style_solid: "Solid",
+      style_mosaic: "Mosaic",
+      style_blur: "Blur",
+      opt_color: "Fill Color",
+      color_black: "Black",
+      color_gray: "Dark Gray",
+      color_white: "White",
+      opt_mosaic: "Block Size: ",
+      opt_blur: "Blur Strength: ",
+      sec_detections: "Detections",
+      btn_enable_all: "Enable All",
+      btn_disable_all: "Disable All",
+      det_empty_initial: "Load an image or PDF to inspect detected sensitive regions here.",
+      det_empty_none: "No sensitive regions detected. Drag on the canvas to draw manual boxes.",
+      drop_image_desc: "Runs local OCR, Chinese/English PII rules, YuNet face detection, and QR / barcode detection",
+      btn_choose_image: "Choose Image",
+      drop_pdf_title: "Drop a PDF file here, or click to select",
+      drop_pdf_desc: "Supports text-layer and scanned PDFs. Exports a fully rasterized PDF with zero hidden text or metadata.",
+      btn_choose_pdf: "Choose PDF",
+      btn_view_boxes: "Detection Boxes",
+      btn_view_preview: "Live Redact Preview",
+      btn_draw_mode: "+ Draw Box",
+      btn_draw_mode_title: "You can also drag directly on empty canvas space",
+      btn_undo_manual: "Undo Box",
+      btn_undo_manual_title: "Remove last manual box",
+      btn_prev_page: "Prev",
+      btn_next_page: "Next",
+      btn_zoom_fit: "Fit",
+      btn_replace_image: "Change Image",
+      btn_copy_image: "Copy Redacted",
+      btn_download_image: "Download PNG",
+      btn_replace_pdf: "Change PDF",
+      btn_download_pdf: "Export Clean PDF",
+      canvas_tip: "Tip: Click any box to toggle it on/off; drag on empty canvas space to add a manual redaction box.",
+      text_source_title: "Original Text (supports Ctrl+V paste)",
+      btn_text_sample: "Load Sample",
+      btn_text_redact: "Redact Now",
+      text_source_placeholder: "Paste chats, logs, reports, or code snippets containing names, phones, addresses, IDs, or API keys...",
+      text_redacted_title: "Redacted Output (ready for AI)",
+      btn_copy_redacted_text: "Copy Redacted",
+      text_redacted_placeholder: "Redacted text appears here with consistent placeholders (e.g. [NAME_1], [PHONE_1])...",
+      mapping_title: "Placeholder Mapping (kept locally in your browser only)",
+      mapping_empty: "No sensitive data detected yet",
+      restore_title: "Restore AI Reply (replace [NAME_1] placeholders back to original values)",
+      btn_restore_text: "Restore",
+      btn_copy_restored_text: "Copy Restored",
+      restore_input_placeholder: "Paste the AI response containing [NAME_1], [ADDRESS_1], etc. here...",
+      restore_output_placeholder: "Restored response appears here...",
+      loading_default: "Analyzing sensitive data locally...",
+      loading_image: "Running local OCR, PII, face, and barcode detection...",
+      loading_pdf: "Analyzing PDF pages locally...",
+      loading_pdf_export: "Generating rasterized PDF (removing text layer & metadata)...",
+      toast_cat_err: "Failed to load categories: ",
+      toast_invalid_img: "Please select a valid image file",
+      toast_img_err: "Image analysis failed",
+      toast_img_done: (n) => `Analysis complete: ${n} sensitive item(s) detected`,
+      toast_no_img: "No image loaded",
+      toast_export_err: "Export failed",
+      toast_copy_img_ok: "Copied redacted image! Paste directly into AI with Ctrl+V.",
+      toast_copy_img_unsupported: "Clipboard image write is not supported here; please use Download PNG",
+      toast_copy_img_fail: (msg) => `Clipboard blocked: ${msg} (use Download PNG instead)`,
+      toast_dl_img_ok: "Exported clean PNG with EXIF metadata stripped",
+      toast_pdf_err: "PDF analysis failed",
+      toast_pdf_done: (pages, hits) => `PDF analyzed (${pages} page(s), ${hits} item(s) detected)`,
+      toast_pdf_export_err: "PDF export failed",
+      toast_pdf_export_ok: "Exported clean rasterized PDF (no text layer or metadata)",
+      toast_settings_updated: "Detection settings updated",
+      toast_no_manual_undo: "No manual box to undo",
+      toast_text_err: "Text redaction failed",
+      toast_restore_err: "Restore failed",
+      toast_restore_ok: "AI reply restored locally",
+      toast_copy_text_ok: "Copied redacted text! Ready to paste into AI.",
+      toast_copy_restored_ok: "Copied restored response",
+      toast_cleared: "All in-memory sessions cleared",
+      tag_skipped: (lbl) => `${lbl} (off)`,
+      del_manual_title: "Delete manual box",
+      manual_label: "Manual",
+      manual_region: (w, h) => `Manual (${w}×${h})`,
+      pdf_page_label: (cur, total, hits) => `Page ${cur} / ${total} (${hits} detected)`,
+      mapping_count: (n) => `Replaced ${n} unique sensitive item(s)`,
+      mapping_skip: "Skip",
+      mapping_skipped_prefix: (s) => `Skipped: ${s}`,
+      mapping_restore_mask: "Re-mask",
+      shutdown_title: "Clean My Data Closed Safely",
+      shutdown_desc: "All in-memory sessions were cleared and the local server has stopped. You may close this tab.",
+      sample_text:
+        "Member Name: John Smith, ID: A123456789, DOB: 1990/05/12.\n" +
+        "Phone: 0912-345-678, Email: john.smith@example.com\n" +
+        "Address: RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KOWLOON\n" +
+        "Notes: Please verify API Key sk-proj-abc12345678901234567890 on server 192.168.10.25.",
+    },
+  };
+
+  function detectInitialLang() {
+    try {
+      const saved = localStorage.getItem("cmd_lang");
+      if (saved === "zh" || saved === "en") return saved;
+    } catch (_e) {
+      // ignore storage errors
+    }
+    const navLang = (navigator.language || "zh").toLowerCase();
+    return navLang.startsWith("zh") ? "zh" : "en";
+  }
+
   const state = {
+    lang: detectInitialLang(),
     mode: "image", // "image" | "text" | "pdf"
     categories: [],
     enabledCategories: new Set(),
@@ -31,15 +266,78 @@
     drawMode: false,
     zoom: 1,
     hoveredBoxId: null,
-    dragging: null, // {startX, startY, curX, curY}
+    dragging: null,
 
     // Text state
     textMappings: [],
     excludedTextOriginals: new Set(),
   };
 
-  // DOM helpers
   const $ = (id) => document.getElementById(id);
+
+  function t(key, ...args) {
+    const dict = I18N[state.lang] || I18N.zh;
+    const val = dict[key] !== undefined ? dict[key] : I18N.zh[key];
+    return typeof val === "function" ? val(...args) : val;
+  }
+
+  function applyLanguage(lang) {
+    state.lang = lang === "en" ? "en" : "zh";
+    try {
+      localStorage.setItem("cmd_lang", state.lang);
+    } catch (_e) {
+      // ignore
+    }
+    document.documentElement.lang = state.lang === "en" ? "en" : "zh-Hant";
+    document.title = t("page_title");
+
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lang === state.lang);
+    });
+
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.getAttribute("data-i18n");
+      if (k) el.textContent = t(k);
+    });
+
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-placeholder");
+      if (k) el.setAttribute("placeholder", t(k));
+    });
+
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const k = el.getAttribute("data-i18n-title");
+      if (k) el.setAttribute("title", t(k));
+    });
+
+    // Dropzone image heading with <kbd>
+    const dropTitle = $("drop-image-title");
+    if (dropTitle) {
+      dropTitle.textContent = "";
+      if (state.lang === "en") {
+        dropTitle.append("Press ");
+        const k1 = document.createElement("kbd");
+        k1.textContent = "Ctrl";
+        const k2 = document.createElement("kbd");
+        k2.textContent = "V";
+        dropTitle.append(k1, " + ", k2, " to paste a screenshot, or drop an image here");
+      } else {
+        dropTitle.append("按 ");
+        const k1 = document.createElement("kbd");
+        k1.textContent = "Ctrl";
+        const k2 = document.createElement("kbd");
+        k2.textContent = "V";
+        dropTitle.append(k1, " + ", k2, " 直接貼上截圖，或拖放圖片至此");
+      }
+    }
+
+    renderCategories();
+    renderDetectionList();
+    renderTextMappings();
+    if (getCurrentCanvasImage()) {
+      renderCanvas();
+    }
+  }
 
   function showToast(msg, type = "info") {
     const container = $("toast-container");
@@ -52,15 +350,23 @@
     }, 3200);
   }
 
-  function setLoading(active, text = "正在本機分析敏感資訊...") {
+  function setLoading(active, text) {
     const overlay = $("loading-overlay");
-    $("loading-text").textContent = text;
+    $("loading-text").textContent = text || t("loading_default");
     overlay.classList.toggle("hidden", !active);
   }
 
   function getCategoryColor(catId) {
     const found = state.categories.find((c) => c.id === catId);
     return found ? found.color : "#38bdf8";
+  }
+
+  function getCategoryLabel(catId, fallback = "") {
+    const found = state.categories.find((c) => c.id === catId);
+    if (found) {
+      return state.lang === "en" ? found.label_en || found.label : found.label;
+    }
+    return fallback || catId;
   }
 
   function getCustomKeywords() {
@@ -103,12 +409,12 @@
           state.enabledCategories.add(c.id);
         }
       });
-      renderCategories();
     } catch (err) {
-      showToast("無法讀取類別設定：" + err.message, "error");
+      showToast(t("toast_cat_err") + err.message, "error");
     }
 
     bindEvents();
+    applyLanguage(state.lang);
     updateModeUI();
   }
 
@@ -137,7 +443,7 @@
         dot.style.background = cat.color;
 
         const txt = document.createElement("span");
-        txt.textContent = cat.label;
+        txt.textContent = state.lang === "en" ? cat.label_en || cat.label : cat.label;
 
         label.append(cb, dot, txt);
         container.appendChild(label);
@@ -190,13 +496,12 @@
   // -------------------------------------------------------------------------
   async function loadImageFile(file) {
     if (!file || !file.type.startsWith("image/")) {
-      showToast("請選擇有效的圖片檔案", "error");
+      showToast(t("toast_invalid_img"), "error");
       return;
     }
     state.imageFile = file;
     switchMode("image");
 
-    // Read into HTMLImageElement for instant canvas display
     const objectUrl = URL.createObjectURL(file);
     const imgEl = await new Promise((resolve, reject) => {
       const img = new Image();
@@ -215,7 +520,7 @@
 
   async function analyzeCurrentImage() {
     if (!state.imageFile) return;
-    setLoading(true, "正在執行本機 OCR、敏感詞、人臉與條碼偵測...");
+    setLoading(true, t("loading_image"));
     try {
       const fd = new FormData();
       fd.append("file", state.imageFile);
@@ -225,7 +530,7 @@
       const res = await fetch("/api/image/analyze", { method: "POST", body: fd });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "圖片解析失敗");
+        throw new Error(err.detail || t("toast_img_err"));
       }
       const data = await res.json();
       state.imageSessionId = data.session_id;
@@ -234,7 +539,7 @@
       state.imageBoxes = data.detections || [];
 
       updateModeUI();
-      showToast(`偵測完成，共找到 ${state.imageBoxes.length} 處敏感資訊`, "success");
+      showToast(t("toast_img_done", state.imageBoxes.length), "success");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -243,7 +548,7 @@
   }
 
   async function fetchRedactedImageBlob(format = "png") {
-    if (!state.imageSessionId) throw new Error("尚未載入圖片");
+    if (!state.imageSessionId) throw new Error(t("toast_no_img"));
     const res = await fetch("/api/image/redact", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -259,7 +564,7 @@
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "輸出失敗");
+      throw new Error(err.detail || t("toast_export_err"));
     }
     return await res.blob();
   }
@@ -267,15 +572,14 @@
   async function copyRedactedImage() {
     try {
       if (navigator.clipboard && window.ClipboardItem) {
-        // Passing a Promise<Blob> keeps clipboard gesture alive across async fetch
         const blobPromise = fetchRedactedImageBlob("png");
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blobPromise })]);
-        showToast("已複製遮蔽後圖片，可直接 Ctrl+V 貼給 AI！", "success");
+        showToast(t("toast_copy_img_ok"), "success");
       } else {
-        throw new Error("目前瀏覽器環境不支援寫入圖片至剪貼簿，請改用「下載 PNG」");
+        throw new Error(t("toast_copy_img_unsupported"));
       }
     } catch (err) {
-      showToast("剪貼簿寫入受限：" + err.message + "（可改點「下載 PNG」）", "error");
+      showToast(t("toast_copy_img_fail", err.message), "error");
     }
   }
 
@@ -283,7 +587,7 @@
     try {
       const blob = await fetchRedactedImageBlob("png");
       triggerBlobDownload(blob, "clean_image.png");
-      showToast("已匯出無 EXIF 中繼資料的乾淨圖片", "success");
+      showToast(t("toast_dl_img_ok"), "success");
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -301,7 +605,7 @@
 
   async function analyzeCurrentPdf() {
     if (!state.pdfFile) return;
-    setLoading(true, "正在解析 PDF 各頁內容與敏感資訊...");
+    setLoading(true, t("loading_pdf"));
     try {
       const fd = new FormData();
       fd.append("file", state.pdfFile);
@@ -311,7 +615,7 @@
       const res = await fetch("/api/pdf/analyze", { method: "POST", body: fd });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "PDF 解析失敗");
+        throw new Error(err.detail || t("toast_pdf_err"));
       }
       const data = await res.json();
       state.pdfSessionId = data.session_id;
@@ -324,7 +628,7 @@
       updateModeUI();
 
       const totalHits = state.pdfPages.reduce((sum, p) => sum + (p.detections ? p.detections.length : 0), 0);
-      showToast(`PDF 解析完成（共 ${state.pdfPageCount} 頁，找到 ${totalHits} 處敏感資訊）`, "success");
+      showToast(t("toast_pdf_done", state.pdfPageCount, totalHits), "success");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -360,14 +664,14 @@
   function updatePdfPager() {
     const pageInfo = state.pdfPages[state.pdfPageIndex];
     const hitCount = pageInfo ? pageInfo.detections.length : 0;
-    $("pdf-page-indicator").textContent = `第 ${state.pdfPageIndex + 1} / ${state.pdfPageCount} 頁（本頁 ${hitCount} 處）`;
+    $("pdf-page-indicator").textContent = t("pdf_page_label", state.pdfPageIndex + 1, state.pdfPageCount, hitCount);
     $("btn-pdf-prev").disabled = state.pdfPageIndex <= 0;
     $("btn-pdf-next").disabled = state.pdfPageIndex >= state.pdfPageCount - 1;
   }
 
   async function downloadRedactedPdf() {
     if (!state.pdfSessionId) return;
-    setLoading(true, "正在產生純影像光柵化 PDF（移除文字層與中繼資料）...");
+    setLoading(true, t("loading_pdf_export"));
     try {
       const pagesPayload = {};
       state.pdfPages.forEach((p) => {
@@ -387,11 +691,11 @@
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || "PDF 匯出失敗");
+        throw new Error(err.detail || t("toast_pdf_export_err"));
       }
       const blob = await res.blob();
       triggerBlobDownload(blob, "clean_document.pdf");
-      showToast("已匯出乾淨 PDF（無隱藏文字層與中繼資料）", "success");
+      showToast(t("toast_pdf_export_ok"), "success");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
@@ -482,6 +786,7 @@
       const bh = y2 - y1;
       const color = getCategoryColor(box.category);
       const isHovered = state.hoveredBoxId === box.id;
+      const displayLabel = getCategoryLabel(box.category, box.label);
 
       ctx.save();
       if (box.enabled) {
@@ -497,8 +802,7 @@
         ctx.strokeRect(x1, y1, bw, bh);
       }
 
-      // Label tag
-      const tagText = box.enabled ? box.label : `${box.label} (略過)`;
+      const tagText = box.enabled ? displayLabel : t("tag_skipped", displayLabel);
       const textW = ctx.measureText(tagText).width;
       const tagH = fontSize + 6;
       const tagY = y1 - tagH >= 0 ? y1 - tagH : y1;
@@ -536,7 +840,6 @@
         ctx.drawImage(tmp, 0, 0, sw, sh, x1, y1, bw, bh);
         ctx.restore();
       } else {
-        // Blur preview
         ctx.save();
         ctx.beginPath();
         ctx.rect(x1, y1, bw, bh);
@@ -554,7 +857,12 @@
     $("det-count").textContent = String(boxes.length);
 
     if (!boxes.length) {
-      container.innerHTML = '<div class="empty-hint">目前沒有偵測到敏感區域；可在畫布拖曳新增手動框。</div>';
+      const hasDoc = Boolean(getCurrentCanvasImage());
+      container.innerHTML = "";
+      const hint = document.createElement("div");
+      hint.className = "empty-hint";
+      hint.textContent = hasDoc ? t("det_empty_none") : t("det_empty_initial");
+      container.appendChild(hint);
       return;
     }
 
@@ -581,7 +889,7 @@
 
       const tag = document.createElement("div");
       tag.className = "det-tag";
-      tag.textContent = box.label;
+      tag.textContent = getCategoryLabel(box.category, box.label);
 
       const val = document.createElement("div");
       val.className = "det-val";
@@ -596,7 +904,7 @@
         delBtn.type = "button";
         delBtn.className = "det-del";
         delBtn.textContent = "✕";
-        delBtn.title = "刪除此手動框";
+        delBtn.title = t("del_manual_title");
         delBtn.addEventListener("click", () => {
           const list = getCurrentBoxes();
           const idx = list.findIndex((b) => b.id === box.id);
@@ -662,9 +970,10 @@
           categories: Array.from(state.enabledCategories),
           custom_keywords: getCustomKeywords(),
           excluded_originals: Array.from(state.excludedTextOriginals),
+          lang: state.lang,
         }),
       });
-      if (!res.ok) throw new Error("文字去敏失敗");
+      if (!res.ok) throw new Error(t("toast_text_err"));
       const data = await res.json();
       $("text-redacted").value = data.redacted_text;
       state.textMappings = data.mappings || [];
@@ -681,10 +990,10 @@
 
     const activeCount = state.textMappings.length;
     if (activeCount === 0 && state.excludedTextOriginals.size === 0) {
-      summary.textContent = "尚未偵測到敏感資訊";
+      summary.textContent = t("mapping_empty");
       return;
     }
-    summary.textContent = `已替換 ${activeCount} 組敏感資料`;
+    summary.textContent = t("mapping_count", activeCount);
 
     state.textMappings.forEach((m) => {
       const chip = document.createElement("div");
@@ -707,7 +1016,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mapping-toggle";
-      btn.textContent = "略過";
+      btn.textContent = t("mapping_skip");
       btn.addEventListener("click", () => {
         state.excludedTextOriginals.add(m.original.trim());
         runTextRedact();
@@ -722,12 +1031,12 @@
       chip.className = "mapping-chip excluded";
 
       const txt = document.createElement("span");
-      txt.textContent = `已略過：${origStr}`;
+      txt.textContent = t("mapping_skipped_prefix", origStr);
 
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mapping-toggle";
-      btn.textContent = "恢復遮蔽";
+      btn.textContent = t("mapping_restore_mask");
       btn.addEventListener("click", () => {
         state.excludedTextOriginals.delete(origStr);
         runTextRedact();
@@ -750,10 +1059,10 @@
           mappings: state.textMappings,
         }),
       });
-      if (!res.ok) throw new Error("還原失敗");
+      if (!res.ok) throw new Error(t("toast_restore_err"));
       const data = await res.json();
       $("text-restored").value = data.restored_text || "";
-      showToast("已還原 AI 回覆內容", "success");
+      showToast(t("toast_restore_ok"), "success");
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -763,6 +1072,15 @@
   // Event Binding & Global Paste / Drag-Drop
   // -------------------------------------------------------------------------
   function bindEvents() {
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyLanguage(btn.dataset.lang);
+        if (state.mode === "text" && $("text-source").value.trim()) {
+          runTextRedact();
+        }
+      });
+    });
+
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => switchMode(btn.dataset.mode));
     });
@@ -787,11 +1105,10 @@
       } else if (state.mode === "text") {
         runTextRedact();
       } else {
-        showToast("已更新偵測設定", "info");
+        showToast(t("toast_settings_updated"), "info");
       }
     });
 
-    // Redaction style controls
     document.querySelectorAll(".pill-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.style = btn.dataset.style;
@@ -835,7 +1152,6 @@
       renderCanvas();
     });
 
-    // File inputs
     $("image-file-input").addEventListener("change", (e) => {
       if (e.target.files[0]) loadImageFile(e.target.files[0]);
       e.target.value = "";
@@ -853,7 +1169,6 @@
       e.target.value = "";
     });
 
-    // Drag & drop on dropzones and canvas workspace
     const handleDroppedFile = (file) => {
       if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
         loadPdfFile(file);
@@ -865,7 +1180,6 @@
     setupDropzone($("dropzone-pdf"), handleDroppedFile);
     setupDropzone($("canvas-workspace"), handleDroppedFile);
 
-    // Editor toolbar
     $("btn-view-boxes").addEventListener("click", () => {
       state.viewMode = "boxes";
       $("btn-view-boxes").classList.add("active");
@@ -892,7 +1206,7 @@
           return;
         }
       }
-      showToast("沒有可復原的手動框", "info");
+      showToast(t("toast_no_manual_undo"), "info");
     });
 
     $("btn-zoom-in").addEventListener("click", () => {
@@ -917,7 +1231,6 @@
     $("btn-pdf-prev").addEventListener("click", () => goToPdfPage(state.pdfPageIndex - 1));
     $("btn-pdf-next").addEventListener("click", () => goToPdfPage(state.pdfPageIndex + 1));
 
-    // Canvas mouse interactions (click existing box to toggle, drag to draw manual box)
     const canvas = $("editor-canvas");
     canvas.addEventListener("mousedown", (ev) => {
       if (ev.button !== 0) return;
@@ -965,8 +1278,8 @@
         boxes.push({
           id: "man_" + Math.random().toString(36).slice(2, 10),
           category: "MANUAL",
-          label: "手動標記",
-          text: `手動區域 (${x2 - x1}×${y2 - y1})`,
+          label: t("manual_label"),
+          text: t("manual_region", x2 - x1, y2 - y1),
           bbox: [x1, y1, x2, y2],
           confidence: 1.0,
           source: "manual",
@@ -977,18 +1290,13 @@
       renderCanvas();
     });
 
-    // Text mode controls
     $("btn-text-redact").addEventListener("click", () => {
       state.excludedTextOriginals.clear();
       runTextRedact();
     });
 
     $("btn-text-sample").addEventListener("click", () => {
-      $("text-source").value =
-        "申請人姓名：陳志明，身分證字號：A123456789，出生日期：1990/05/12。\n" +
-        "聯絡手機：0912-345-678，Email：ming.chen@example.com\n" +
-        "通訊地址：台北市信義區松仁路100號12樓\n" +
-        "備註：請王小美小姐協助確認 API Key sk-proj-abc12345678901234567890 與主機 192.168.10.25 連線設定。";
+      $("text-source").value = t("sample_text");
       state.excludedTextOriginals.clear();
       runTextRedact();
     });
@@ -997,7 +1305,7 @@
       const val = $("text-redacted").value;
       if (!val) return;
       await navigator.clipboard.writeText(val);
-      showToast("已複製去敏後文字，可直接貼給 AI！", "success");
+      showToast(t("toast_copy_text_ok"), "success");
     });
 
     $("btn-restore-text").addEventListener("click", runTextRestore);
@@ -1005,10 +1313,9 @@
       const val = $("text-restored").value;
       if (!val) return;
       await navigator.clipboard.writeText(val);
-      showToast("已複製還原後的完整回覆", "success");
+      showToast(t("toast_copy_restored_ok"), "success");
     });
 
-    // Clear all sessions & UI
     $("btn-clear-all").addEventListener("click", async () => {
       await fetch("/api/session/clear", { method: "POST" }).catch(() => {});
       state.imageSessionId = null;
@@ -1027,10 +1334,9 @@
       state.excludedTextOriginals.clear();
       renderTextMappings();
       updateModeUI();
-      showToast("已清除所有暫存資料", "success");
+      showToast(t("toast_cleared"), "success");
     });
 
-    // Shutdown local server and exit start.bat
     $("btn-shutdown").addEventListener("click", async () => {
       try {
         await fetch("/api/shutdown", { method: "POST" });
@@ -1042,23 +1348,21 @@
       const card = document.createElement("div");
       card.className = "shutdown-card";
       const h3 = document.createElement("h3");
-      h3.textContent = "Clean My Data 已安全關閉";
+      h3.textContent = t("shutdown_title");
       const p = document.createElement("p");
-      p.textContent = "所有記憶體暫存已清除，本機服務與命令視窗已結束，您現在可以關閉此分頁。";
+      p.textContent = t("shutdown_desc");
       card.append(h3, p);
       overlay.appendChild(card);
       document.body.appendChild(overlay);
       window.close();
     });
 
-    // Global Ctrl+V clipboard paste handler (Image or Text)
     window.addEventListener("paste", (ev) => {
       const activeTag = (document.activeElement && document.activeElement.tagName) || "";
       const isTypingInInput = activeTag === "TEXTAREA" || activeTag === "INPUT";
       const cd = ev.clipboardData;
       if (!cd) return;
 
-      // 1. Check clipboard image items first
       if (cd.items) {
         for (const item of cd.items) {
           if (item.type && item.type.startsWith("image/")) {
@@ -1072,7 +1376,6 @@
         }
       }
 
-      // 2. If user pastes plain text when not focused inside an input/textarea, switch to Text mode
       if (!isTypingInInput) {
         const pastedText = cd.getData("text/plain");
         if (pastedText && pastedText.trim()) {

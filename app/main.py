@@ -53,7 +53,7 @@ def _parse_json_list(raw: str | None) -> list[str] | None:
 
 @app.get("/", include_in_schema=False)
 async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")
@@ -86,6 +86,7 @@ async def api_text_redact(payload: TextRedactRequest) -> TextRedactResponse:
         categories=categories,
         custom_keywords=payload.custom_keywords,
         excluded_originals=excluded,
+        lang=payload.lang,
     )
     return TextRedactResponse(redacted_text=redacted, mappings=mappings)
 

@@ -790,6 +790,7 @@ class PIIDetector:
         categories: set[str] | None = None,
         custom_keywords: list[str] | None = None,
         excluded_originals: set[str] | None = None,
+        lang: str = "zh",
     ) -> tuple[str, list[dict]]:
         """Replace detected PII with deterministic placeholders and return mapping list."""
         spans = self.detect_text(text, categories=categories, custom_keywords=custom_keywords)
@@ -801,14 +802,15 @@ class PIIDetector:
 
         category_counters: dict[str, int] = {}
         original_to_info: dict[tuple[str, str], dict] = {}
+        use_en = lang == "en"
 
         # Assign placeholders deterministically by first appearance
         for sp in filtered_spans:
             norm_key = (sp.category, sp.text.strip())
             if norm_key not in original_to_info:
                 meta = CATEGORY_LOOKUP.get(sp.category, {})
-                tag = meta.get("placeholder_tag", sp.category)
-                label = meta.get("label", sp.category)
+                tag = meta.get("placeholder_tag_en" if use_en else "placeholder_tag", sp.category)
+                label = meta.get("label_en" if use_en else "label", sp.category)
                 category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
                 placeholder = f"[{tag}_{category_counters[sp.category]}]"
                 original_to_info[norm_key] = {

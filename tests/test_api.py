@@ -36,7 +36,9 @@ def test_health_categories_and_index():
 
     r_cats = client.get("/api/categories")
     assert r_cats.status_code == 200
-    assert len(r_cats.json()) >= 10
+    cats = r_cats.json()
+    assert len(cats) >= 10
+    assert all("label_en" in c for c in cats)
 
 
 def test_text_redact_and_restore_api():
@@ -56,6 +58,27 @@ def test_text_redact_and_restore_api():
     )
     assert restore_resp.status_code == 200
     assert "林志明" in restore_resp.json()["restored_text"]
+
+    # English placeholder mode
+    en_resp = client.post(
+        "/api/text/redact",
+        json={
+            "text": "Member Name: John Smith, Phone: 0912-345-678, Email: john@example.com",
+            "lang": "en",
+        },
+    )
+    assert en_resp.status_code == 200
+    en_body = en_resp.json()
+    assert "[NAME_1]" in en_body["redacted_text"]
+    assert "[PHONE_1]" in en_body["redacted_text"]
+    assert "[EMAIL_1]" in en_body["redacted_text"]
+
+    en_restore = client.post(
+        "/api/text/restore",
+        json={"text": en_body["redacted_text"], "mappings": en_body["mappings"]},
+    )
+    assert en_restore.status_code == 200
+    assert "John Smith" in en_restore.json()["restored_text"]
 
 
 def test_image_and_pdf_api_lifecycle():
