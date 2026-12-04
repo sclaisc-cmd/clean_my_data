@@ -65,10 +65,13 @@ def test_detect_names_and_avoid_false_positives():
 
 
 def test_detect_financial_secrets_birthdate_and_custom():
+    fake_openai = "sk-" + "proj-" + "1234567890" + "abcdefghij"
+    fake_google = "AIza" + "SyD" + "0" * 32
+    fake_github = "ghp_" + "1234567890" * 3 + "1234"
     sample = (
         "卡號 4111-1111-1111-1111，銀行帳號：123456789012，統編：04595257。\n"
-        "金鑰 sk-proj-1234567890abcdefghij，Google Key AIzaSyD12345678901234567890123456789012，\n"
-        "GitHub ghp_1234567890123456789012345678901234，IP 10.24.55.8，版本 v1.2.3.4，套件 opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl。\n"
+        f"金鑰 {fake_openai}，Google Key {fake_google}，\n"
+        f"GitHub {fake_github}，IP 10.24.55.8，版本 v1.2.3.4，套件 opencv_python_headless-5.1.0.95-cp37-abi3-macosx_15_0_arm64.whl。\n"
         "出生日期：1992/08/15，出貨日期：2026/12/03，專案：PhoenixSecret。"
     )
     spans = detector.detect_text(sample, custom_keywords=["PhoenixSecret"])
@@ -81,7 +84,9 @@ def test_detect_financial_secrets_birthdate_and_custom():
     assert "04595257" in by_cat.get(PIICategory.FINANCIAL.value, [])
 
     secrets = by_cat.get(PIICategory.SECRET.value, [])
-    assert "sk-proj-1234567890abcdefghij" in secrets
+    assert fake_openai in secrets
+    assert fake_google in secrets
+    assert fake_github in secrets
     assert "10.24.55.8" in secrets
     assert "1.2.3.4" not in secrets
     assert "5.1.0.95" not in secrets

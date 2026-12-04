@@ -110,7 +110,7 @@
         "申請人姓名：陳志明，身分證字號：A123456789，出生日期：1990/05/12。\n" +
         "聯絡手機：0912-345-678，Email：ming.chen@example.com\n" +
         "通訊地址：台北市信義區松仁路100號12樓\n" +
-        "備註：請王小美小姐協助確認 API Key sk-proj-abc12345678901234567890 與主機 192.168.10.25 連線設定。",
+        "備註：請王小美小姐協助確認 API Key " + "sk-" + "proj-" + "abc12345678901234567890 與主機 192.168.10.25 連線設定。",
     },
     en: {
       page_title: "Clean My Data — Local Offline PII Redaction Tool",
@@ -220,7 +220,7 @@
         "Member Name: John Smith, ID: A123456789, DOB: 1990/05/12.\n" +
         "Phone: 0912-345-678, Email: john.smith@example.com\n" +
         "Address: RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KOWLOON\n" +
-        "Notes: Please verify API Key sk-proj-abc12345678901234567890 on server 192.168.10.25.",
+        "Notes: Please verify API Key " + "sk-" + "proj-" + "abc12345678901234567890 on server 192.168.10.25.",
     },
   };
 
