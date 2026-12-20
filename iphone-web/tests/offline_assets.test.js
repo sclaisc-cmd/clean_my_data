@@ -45,4 +45,25 @@ describe("offline PWA assets", () => {
       assert.ok(buf.subarray(0, 4).equals(pngSig), `Invalid PNG signature: ${icon}`);
     }
   });
+
+  it("bundles Phase 2 offline vendor files and YuNet model under 25 MiB each", () => {
+    const required = [
+      "assets/face_detection_yunet_2023mar.onnx",
+      "vendor/jsQR.js",
+      "vendor/pdf-lib.min.js",
+      "vendor/pdfjs/pdf.min.mjs",
+      "vendor/pdfjs/pdf.worker.min.mjs",
+      "vendor/ort/ort.wasm.min.mjs",
+      "vendor/ort/ort-wasm-simd-threaded.mjs",
+      "vendor/ort/ort-wasm-simd-threaded.wasm",
+    ];
+    const maxBytes = 25 * 1024 * 1024;
+    for (const rel of required) {
+      const fullPath = path.join(ROOT, rel);
+      assert.ok(fs.existsSync(fullPath), `Missing vendor asset: ${rel}`);
+      const stat = fs.statSync(fullPath);
+      assert.ok(stat.size > 1024, `Vendor asset unexpectedly tiny: ${rel}`);
+      assert.ok(stat.size < maxBytes, `Vendor asset exceeds Cloudflare 25 MiB limit: ${rel} (${stat.size})`);
+    }
+  });
 });

@@ -100,6 +100,9 @@
             <p class="hint" id="img-hint">用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
 
             <div class="row">
+              <button id="btn-detect-visual" class="btn secondary" type="button">自動偵測人臉／QR</button>
+            </div>
+            <div class="row">
               <button id="btn-undo" class="btn ghost" type="button">復原</button>
               <button id="btn-clear-boxes" class="btn ghost" type="button">清除全部</button>
               <button id="btn-preview" class="btn ghost" type="button" aria-pressed="false">預覽結果</button>
@@ -136,11 +139,76 @@
             <button id="btn-new-image" class="btn ghost block" type="button">換一張圖片</button>
           </div>
         </section>
+
+        <!-- PDF TAB -->
+        <section id="tab-pdf" class="tab">
+          <div id="pdf-empty" class="dropzone">
+            <p class="dz-title">選擇要保護的 PDF</p>
+            <p class="dz-sub">自動偵測文字層個資，並支援人臉／QR 偵測；匯出為純影像光柵化 PDF，徹底清除隱藏文字與中繼資料（上限 30 頁）</p>
+            <div class="row center">
+              <label class="btn primary">
+                選擇 PDF 檔案
+                <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div id="pdf-work" class="hidden">
+            <div class="page-bar">
+              <button id="pdf-prev" class="btn ghost" type="button">上一頁</button>
+              <span id="pdf-page-label" class="page-label">第 1 / 1 頁</span>
+              <button id="pdf-next" class="btn ghost" type="button">下一頁</button>
+            </div>
+
+            <div class="canvas-wrap"><canvas id="pdf-editor" aria-label="pdf editor"></canvas></div>
+            <p class="hint" id="pdf-hint">拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
+
+            <div class="row">
+              <button id="pdf-detect-visual" class="btn secondary" type="button">偵測本頁人臉／QR</button>
+            </div>
+            <div class="row">
+              <button id="pdf-undo" class="btn ghost" type="button">復原</button>
+              <button id="pdf-clear-boxes" class="btn ghost" type="button">清除本頁</button>
+              <button id="pdf-preview" class="btn ghost" type="button" aria-pressed="false">預覽結果</button>
+            </div>
+
+            <div class="field-label">遮蔽樣式</div>
+            <div class="seg" role="group" aria-label="pdf style">
+              <button type="button" class="seg-btn active" data-pdf-style="solid">實心</button>
+              <button type="button" class="seg-btn" data-pdf-style="mosaic">馬賽克</button>
+              <button type="button" class="seg-btn" data-pdf-style="blur">模糊</button>
+            </div>
+
+            <div id="pdf-opt-solid" class="opt-row">
+              <span class="field-label inline">顏色</span>
+              <div class="swatches">
+                <button type="button" class="swatch pdf-swatch active" data-color="#111827" style="background:#111827" aria-label="黑"></button>
+                <button type="button" class="swatch pdf-swatch" data-color="#475569" style="background:#475569" aria-label="灰"></button>
+                <button type="button" class="swatch pdf-swatch" data-color="#ffffff" style="background:#ffffff" aria-label="白"></button>
+              </div>
+            </div>
+            <div id="pdf-opt-mosaic" class="opt-row hidden">
+              <label class="field-label inline" for="pdf-mosaic-range">顆粒 <span id="pdf-mosaic-val">16</span> px</label>
+              <input id="pdf-mosaic-range" type="range" min="6" max="48" value="16" />
+            </div>
+            <div id="pdf-opt-blur" class="opt-row hidden">
+              <label class="field-label inline" for="pdf-blur-range">強度 <span id="pdf-blur-val">30</span></label>
+              <input id="pdf-blur-range" type="range" min="9" max="65" value="30" />
+            </div>
+
+            <div class="row">
+              <button id="pdf-export" class="btn primary" type="button">分享／儲存 PDF</button>
+              <button id="pdf-download" class="btn secondary" type="button">下載乾淨 PDF</button>
+            </div>
+            <button id="pdf-new" class="btn ghost block" type="button">換一份 PDF</button>
+          </div>
+        </section>
       </main>
 
       <nav class="tabbar" role="tablist" aria-label="mode">
         <button class="tab-btn active" data-tab="text" role="tab" aria-selected="true">文字去敏</button>
         <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">圖片遮蔽</button>
+        <button class="tab-btn" data-tab="pdf" role="tab" aria-selected="false">PDF 去敏</button>
       </nav>
     </div>
     <div id="toast" class="toast hidden" role="status"></div>

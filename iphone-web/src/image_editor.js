@@ -1,5 +1,7 @@
 /** Touch-first manual image redaction editor with EXIF-free PNG export and Web Share. */
 import { clampBox, redactBuffer } from "./pixels.js";
+import { detectVisualPii } from "./visual.js";
+import { deduplicateBoxes } from "./visual_math.js";
 
 const MAX_SIDE = 2400; // Keep well under iOS Safari canvas memory limits.
 const TAP_THRESHOLD_CSS_PX = 10;
@@ -18,6 +20,7 @@ export function initImageEditor(showToast) {
   const btnUndo = document.getElementById("btn-undo");
   const btnClearBoxes = document.getElementById("btn-clear-boxes");
   const btnPreview = document.getElementById("btn-preview");
+  const btnDetectVisual = document.getElementById("btn-detect-visual");
   const btnExport = document.getElementById("btn-export");
   const btnDownload = document.getElementById("btn-download");
   const btnNewImage = document.getElementById("btn-new-image");
@@ -380,6 +383,29 @@ export function initImageEditor(showToast) {
   });
 
   btnNewImage.addEventListener("click", resetEditor);
+
+  if (btnDetectVisual) {
+    btnDetectVisual.addEventListener("click", async () => {
+      if (!baseCanvas) {
+        showToast("尚未載入圖片", "err");
+        return;
+      }
+      btnDetectVisual.disabled = true;
+      showToast("正在本機偵測人臉與 QR Code…");
+      try {
+        const { boxes: detected, errors } = await detectVisualPii(baseCanvas);
+        const before = boxes.length;
+        boxes = deduplicateBoxes([...boxes, ...detected], 0.55);
+        const added = boxes.length - before;
+        render();
+        if (added > 0) showToast(`已新增 ${added} 個遮蔽框（人臉／QR）`, "ok");
+        else if (errors.length > 0) showToast(`偵測受限：${errors.join("；")}`, "err");
+        else showToast("未偵測到人臉或 QR Code");
+      } finally {
+        btnDetectVisual.disabled = false;
+      }
+    });
+  }
 
   // Style controls
   styleBtns.forEach((btn) => {
