@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="去敏" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <title>Clean My Data — iPhone</title>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">Clean My Data</div>
+            <div class="brand-sub">資料只在這支手機處理，不會上傳</div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TEXT TAB -->
+        <section id="tab-text" class="tab active">
+          <label class="field-label" for="text-input">原始文字</label>
+          <textarea id="text-input" rows="7" placeholder="貼上要問 AI 的對話、報表、Log 或程式碼…"></textarea>
+          <div class="row">
+            <button id="btn-sample" class="btn ghost" type="button">範例</button>
+            <button id="btn-paste" class="btn ghost" type="button">貼上</button>
+            <button id="btn-clear-text" class="btn ghost" type="button">清空</button>
+          </div>
+
+          <details class="opts">
+            <summary>偵測設定</summary>
+            <div id="cat-list" class="chips"></div>
+            <label class="field-label" for="custom-kw">自訂敏感詞（每行或逗號分隔）</label>
+            <textarea id="custom-kw" rows="2" placeholder="公司名稱、專案代號…"></textarea>
+            <div class="row">
+              <span class="field-label inline">代號語言</span>
+              <div class="seg" role="group" aria-label="placeholder language">
+                <button type="button" class="seg-btn active" data-lang="zh">[姓名_1]</button>
+                <button type="button" class="seg-btn" data-lang="en">[NAME_1]</button>
+              </div>
+            </div>
+          </details>
+
+          <button id="btn-redact" class="btn primary block" type="button">立即去敏</button>
+
+          <label class="field-label" for="text-output">去敏結果（可貼給 AI）</label>
+          <textarea id="text-output" rows="7" readonly placeholder="結果會顯示在這裡"></textarea>
+          <div class="row">
+            <button id="btn-copy-out" class="btn secondary" type="button">複製結果</button>
+            <button id="btn-share-out" class="btn ghost" type="button">分享</button>
+          </div>
+
+          <div id="mapping-wrap" class="hidden">
+            <div class="field-label">代號對照表（點「略過」可取消該項遮蔽）</div>
+            <div id="mapping-list" class="mapping-list"></div>
+          </div>
+
+          <details class="opts" id="restore-box">
+            <summary>還原 AI 回覆</summary>
+            <label class="field-label" for="restore-input">貼上含代號的 AI 回覆</label>
+            <textarea id="restore-input" rows="5" placeholder="例如：請聯絡 [姓名_1]…"></textarea>
+            <button id="btn-restore" class="btn secondary block" type="button">一鍵還原</button>
+            <label class="field-label" for="restore-output">還原結果</label>
+            <textarea id="restore-output" rows="5" readonly></textarea>
+            <button id="btn-copy-restore" class="btn ghost" type="button">複製還原結果</button>
+          </details>
+        </section>
+
+        <!-- IMAGE TAB -->
+        <section id="tab-image" class="tab">
+          <div id="img-empty" class="dropzone">
+            <p class="dz-title">選擇要遮蔽的圖片</p>
+            <p class="dz-sub">匯出時會重新繪製像素，自動移除 EXIF／GPS 等中繼資料</p>
+            <div class="row center">
+              <label class="btn primary">
+                拍照或相簿
+                <input id="file-input" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div id="img-work" class="hidden">
+            <div class="canvas-wrap"><canvas id="editor" aria-label="image editor"></canvas></div>
+            <p class="hint" id="img-hint">用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
+
+            <div class="row">
+              <button id="btn-undo" class="btn ghost" type="button">復原</button>
+              <button id="btn-clear-boxes" class="btn ghost" type="button">清除全部</button>
+              <button id="btn-preview" class="btn ghost" type="button" aria-pressed="false">預覽結果</button>
+            </div>
+
+            <div class="field-label">遮蔽樣式</div>
+            <div class="seg" role="group" aria-label="style">
+              <button type="button" class="seg-btn active" data-style="solid">實心</button>
+              <button type="button" class="seg-btn" data-style="mosaic">馬賽克</button>
+              <button type="button" class="seg-btn" data-style="blur">模糊</button>
+            </div>
+
+            <div id="opt-solid" class="opt-row">
+              <span class="field-label inline">顏色</span>
+              <div class="swatches">
+                <button type="button" class="swatch active" data-color="#111827" style="background:#111827" aria-label="黑"></button>
+                <button type="button" class="swatch" data-color="#475569" style="background:#475569" aria-label="灰"></button>
+                <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" aria-label="白"></button>
+              </div>
+            </div>
+            <div id="opt-mosaic" class="opt-row hidden">
+              <label class="field-label inline" for="mosaic-range">顆粒 <span id="mosaic-val">16</span> px</label>
+              <input id="mosaic-range" type="range" min="6" max="48" value="16" />
+            </div>
+            <div id="opt-blur" class="opt-row hidden">
+              <label class="field-label inline" for="blur-range">強度 <span id="blur-val">30</span></label>
+              <input id="blur-range" type="range" min="9" max="65" value="30" />
+            </div>
+
+            <div class="row">
+              <button id="btn-export" class="btn primary" type="button">分享／儲存圖片</button>
+              <button id="btn-download" class="btn secondary" type="button">下載 PNG</button>
+            </div>
+            <button id="btn-new-image" class="btn ghost block" type="button">換一張圖片</button>
+          </div>
+        </section>
+      </main>
+
+      <nav class="tabbar" role="tablist" aria-label="mode">
+        <button class="tab-btn active" data-tab="text" role="tab" aria-selected="true">文字去敏</button>
+        <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">圖片遮蔽</button>
+      </nav>
+    </div>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
