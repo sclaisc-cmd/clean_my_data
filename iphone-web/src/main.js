@@ -2,6 +2,7 @@
 import { CATEGORIES } from "./categories.js";
 import { redactText, restoreText } from "./detector.js";
 import { initImageEditor } from "./image_editor.js";
+import { initPdfEditor } from "./pdf_editor.js";
 
 const SAMPLE_TEXT =
   "申請人姓名：陳志明，身分證字號：A123456789，出生日期：1990/05/12。\n" +
@@ -28,6 +29,7 @@ const tabBtns = [...document.querySelectorAll(".tab-btn")];
 const tabSections = {
   text: document.getElementById("tab-text"),
   image: document.getElementById("tab-image"),
+  pdf: document.getElementById("tab-pdf"),
 };
 
 tabBtns.forEach((btn) => {
@@ -274,6 +276,10 @@ document.getElementById("btn-copy-restore").addEventListener("click", () => {
 // Initialize
 renderCategoryChips();
 initImageEditor(showToast);
+initPdfEditor(showToast, () => ({
+  categories: new Set(selectedCategories),
+  customKeywords: parseKeywords(),
+}));
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {

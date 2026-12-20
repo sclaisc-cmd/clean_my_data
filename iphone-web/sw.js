@@ -1,9 +1,9 @@
-/* Minimal offline service worker.
- * - Navigations: network-first, fall back to the cached shell (so the app opens offline).
- * - Same-origin GET requests: cache-first with background update (stale-while-revalidate).
- * No user data is ever cached: all processing happens in memory in the page.
+/* Minimal offline service worker (Phase 2).
+ * - Core app shell is precached on install so opening offline is instant.
+ * - Heavy optional assets (./vendor/*, ./assets/*) are cached on first use (stale-while-revalidate).
+ * - No user data is ever cached: all processing happens in memory in the page.
  */
-const CACHE = "cmd-iphone-v1";
+const CACHE = "cmd-iphone-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -19,6 +19,9 @@ const SHELL = [
   "./src/detector.js",
   "./src/pixels.js",
   "./src/image_editor.js",
+  "./src/visual_math.js",
+  "./src/visual.js",
+  "./src/pdf_editor.js",
 ];
 
 self.addEventListener("install", (event) => {
