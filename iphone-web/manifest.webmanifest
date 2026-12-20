@@ -1,0 +1,16 @@
+{
+  "name": "Clean My Data",
+  "short_name": "去敏",
+  "description": "100% 本機處理的個資去敏工具：文字與圖片，資料不會上傳。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

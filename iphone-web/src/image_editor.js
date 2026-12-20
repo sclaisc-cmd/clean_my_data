@@ -1,0 +1,447 @@
+/** Touch-first manual image redaction editor with EXIF-free PNG export and Web Share. */
+import { clampBox, redactBuffer } from "./pixels.js";
+
+const MAX_SIDE = 2400; // Keep well under iOS Safari canvas memory limits.
+const TAP_THRESHOLD_CSS_PX = 10;
+const HIT_TOLERANCE_CSS_PX = 8;
+const MIN_BOX_IMAGE_PX = 8;
+const DEFAULT_HINT = "用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。";
+
+export function initImageEditor(showToast) {
+  const fileInput = document.getElementById("file-input");
+  const imgEmpty = document.getElementById("img-empty");
+  const imgWork = document.getElementById("img-work");
+  const canvas = document.getElementById("editor");
+  const ctx = canvas.getContext("2d");
+  const hint = document.getElementById("img-hint");
+
+  const btnUndo = document.getElementById("btn-undo");
+  const btnClearBoxes = document.getElementById("btn-clear-boxes");
+  const btnPreview = document.getElementById("btn-preview");
+  const btnExport = document.getElementById("btn-export");
+  const btnDownload = document.getElementById("btn-download");
+  const btnNewImage = document.getElementById("btn-new-image");
+
+  const styleBtns = [...document.querySelectorAll("[data-style]")];
+  const swatches = [...document.querySelectorAll(".swatch")];
+  const optSolid = document.getElementById("opt-solid");
+  const optMosaic = document.getElementById("opt-mosaic");
+  const optBlur = document.getElementById("opt-blur");
+  const mosaicRange = document.getElementById("mosaic-range");
+  const mosaicVal = document.getElementById("mosaic-val");
+  const blurRange = document.getElementById("blur-range");
+  const blurVal = document.getElementById("blur-val");
+
+  let baseCanvas = null;
+  let baseCtx = null;
+  let boxes = [];
+  let previewMode = false;
+
+  const styleOpts = {
+    style: "solid",
+    color: "#111827",
+    mosaicSize: Number(mosaicRange.value) || 16,
+    blurStrength: Number(blurRange.value) || 30,
+  };
+
+  let activePointerId = null;
+  let dragStartCss = null;
+  let dragStartImg = null;
+  let dragCurrentImg = null;
+  let maxTravelCss = 0;
+
+  function updateHint() {
+    if (boxes.length > 0) {
+      hint.textContent = `目前已框選 ${boxes.length} 個區域；拖曳可新增，點一下現有的框可刪除。`;
+    } else {
+      hint.textContent = DEFAULT_HINT;
+    }
+  }
+
+  function render() {
+    if (!baseCanvas || !baseCtx) return;
+    const w = baseCanvas.width;
+    const h = baseCanvas.height;
+
+    if (previewMode) {
+      const imgData = baseCtx.getImageData(0, 0, w, h);
+      if (boxes.length > 0) {
+        redactBuffer(imgData, boxes, styleOpts);
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(baseCanvas, 0, 0);
+      const scaleHint = Math.max(1, Math.round(Math.max(w, h) / 450));
+      for (const b of boxes) {
+        const cb = clampBox(b, w, h);
+        const bw = cb.x2 - cb.x1;
+        const bh = cb.y2 - cb.y1;
+        ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+        ctx.fillRect(cb.x1, cb.y1, bw, bh);
+        ctx.save();
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2 * scaleHint;
+        ctx.setLineDash([6 * scaleHint, 4 * scaleHint]);
+        ctx.strokeRect(cb.x1, cb.y1, bw, bh);
+        ctx.restore();
+      }
+    }
+
+    if (dragStartImg && dragCurrentImg && maxTravelCss >= TAP_THRESHOLD_CSS_PX) {
+      const scaleHint = Math.max(1, Math.round(Math.max(w, h) / 450));
+      const x = Math.min(dragStartImg.x, dragCurrentImg.x);
+      const y = Math.min(dragStartImg.y, dragCurrentImg.y);
+      const bw = Math.abs(dragCurrentImg.x - dragStartImg.x);
+      const bh = Math.abs(dragCurrentImg.y - dragStartImg.y);
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+      ctx.fillRect(x, y, bw, bh);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2 * scaleHint;
+      ctx.setLineDash([6 * scaleHint, 4 * scaleHint]);
+      ctx.strokeRect(x, y, bw, bh);
+      ctx.restore();
+    }
+
+    updateHint();
+  }
+
+  function cssToImg(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      x: (ev.clientX - rect.left) * scaleX,
+      y: (ev.clientY - rect.top) * scaleY,
+      scaleX,
+      scaleY,
+    };
+  }
+
+  async function decodeImage(file) {
+    if (typeof createImageBitmap === "function") {
+      try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        return {
+          width: bitmap.width,
+          height: bitmap.height,
+          draw: (c, w, h) => c.drawImage(bitmap, 0, 0, w, h),
+          cleanup: () => bitmap.close(),
+        };
+      } catch {
+        // Fallback for browsers rejecting the options object or format.
+      }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("無法載入圖片"));
+        el.src = url;
+      });
+      return {
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        draw: (c, w, h) => c.drawImage(img, 0, 0, w, h),
+        cleanup: () => URL.revokeObjectURL(url),
+      };
+    } catch (err) {
+      URL.revokeObjectURL(url);
+      throw err;
+    }
+  }
+
+  async function loadImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      showToast("請選擇有效的圖片檔案", "err");
+      return;
+    }
+    let decoded;
+    try {
+      decoded = await decodeImage(file);
+      const longest = Math.max(decoded.width, decoded.height);
+      const ratio = longest > MAX_SIDE ? MAX_SIDE / longest : 1;
+      const w = Math.max(1, Math.round(decoded.width * ratio));
+      const h = Math.max(1, Math.round(decoded.height * ratio));
+
+      const off = document.createElement("canvas");
+      off.width = w;
+      off.height = h;
+      const offCtx = off.getContext("2d", { willReadFrequently: true });
+      offCtx.fillStyle = "#ffffff";
+      offCtx.fillRect(0, 0, w, h);
+      decoded.draw(offCtx, w, h);
+
+      baseCanvas = off;
+      baseCtx = offCtx;
+      canvas.width = w;
+      canvas.height = h;
+      boxes = [];
+      previewMode = false;
+      btnPreview.setAttribute("aria-pressed", "false");
+      btnPreview.textContent = "預覽結果";
+
+      imgEmpty.classList.add("hidden");
+      imgWork.classList.remove("hidden");
+      render();
+
+      if (ratio < 1) {
+        showToast(`圖片已自動縮放至 ${w}×${h} 以維持手機流暢度`, "ok");
+      }
+    } catch (err) {
+      showToast(`無法讀取圖片：${err?.message || err}`, "err");
+    } finally {
+      decoded?.cleanup();
+    }
+  }
+
+  function resetEditor() {
+    baseCanvas = null;
+    baseCtx = null;
+    boxes = [];
+    previewMode = false;
+    activePointerId = null;
+    dragStartCss = null;
+    dragStartImg = null;
+    dragCurrentImg = null;
+    maxTravelCss = 0;
+    fileInput.value = "";
+    canvas.width = 0;
+    canvas.height = 0;
+    btnPreview.setAttribute("aria-pressed", "false");
+    btnPreview.textContent = "預覽結果";
+    imgWork.classList.add("hidden");
+    imgEmpty.classList.remove("hidden");
+    updateHint();
+  }
+
+  function renderRedactedBlob() {
+    if (!baseCanvas || !baseCtx) return Promise.resolve(null);
+    const w = baseCanvas.width;
+    const h = baseCanvas.height;
+    const temp = document.createElement("canvas");
+    temp.width = w;
+    temp.height = h;
+    const tctx = temp.getContext("2d");
+    const imgData = baseCtx.getImageData(0, 0, w, h);
+    if (boxes.length > 0) {
+      redactBuffer(imgData, boxes, styleOpts);
+    }
+    tctx.putImageData(imgData, 0, 0);
+    return new Promise((resolve) => temp.toBlob((blob) => resolve(blob), "image/png"));
+  }
+
+  function triggerDownload(blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "clean-redacted.png";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  // Pointer events (touch + mouse unified)
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (!baseCanvas || !ev.isPrimary || activePointerId !== null) return;
+    ev.preventDefault();
+    activePointerId = ev.pointerId;
+    try {
+      canvas.setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer id.
+    }
+    const p = cssToImg(ev);
+    dragStartCss = { x: ev.clientX, y: ev.clientY };
+    dragStartImg = { x: p.x, y: p.y };
+    dragCurrentImg = { x: p.x, y: p.y };
+    maxTravelCss = 0;
+  });
+
+  canvas.addEventListener("pointermove", (ev) => {
+    if (ev.pointerId !== activePointerId || !dragStartCss || !baseCanvas) return;
+    ev.preventDefault();
+    const dist = Math.hypot(ev.clientX - dragStartCss.x, ev.clientY - dragStartCss.y);
+    if (dist > maxTravelCss) maxTravelCss = dist;
+    const p = cssToImg(ev);
+    dragCurrentImg = {
+      x: Math.max(0, Math.min(baseCanvas.width, p.x)),
+      y: Math.max(0, Math.min(baseCanvas.height, p.y)),
+    };
+    if (maxTravelCss >= TAP_THRESHOLD_CSS_PX) render();
+  });
+
+  function finishPointer(ev, cancelled) {
+    if (ev.pointerId !== activePointerId) return;
+    try {
+      if (canvas.hasPointerCapture?.(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+    } catch {
+      // Ignore.
+    }
+    const startImg = dragStartImg;
+    const endImg = dragCurrentImg;
+    const travel = maxTravelCss;
+    activePointerId = null;
+    dragStartCss = null;
+    dragStartImg = null;
+    dragCurrentImg = null;
+    maxTravelCss = 0;
+
+    if (cancelled || !baseCanvas || !startImg || !endImg) {
+      render();
+      return;
+    }
+
+    if (travel < TAP_THRESHOLD_CSS_PX) {
+      const p = cssToImg(ev);
+      const tolX = HIT_TOLERANCE_CSS_PX * p.scaleX;
+      const tolY = HIT_TOLERANCE_CSS_PX * p.scaleY;
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i];
+        if (p.x >= b.x1 - tolX && p.x <= b.x2 + tolX && p.y >= b.y1 - tolY && p.y <= b.y2 + tolY) {
+          boxes.splice(i, 1);
+          render();
+          showToast("已移除 1 個遮蔽框", "ok");
+          return;
+        }
+      }
+      render();
+      return;
+    }
+
+    const box = clampBox(
+      { x1: startImg.x, y1: startImg.y, x2: endImg.x, y2: endImg.y },
+      baseCanvas.width,
+      baseCanvas.height,
+    );
+    if (box.x2 - box.x1 >= MIN_BOX_IMAGE_PX && box.y2 - box.y1 >= MIN_BOX_IMAGE_PX) {
+      boxes.push(box);
+    }
+    render();
+  }
+
+  canvas.addEventListener("pointerup", (ev) => finishPointer(ev, false));
+  canvas.addEventListener("pointercancel", (ev) => finishPointer(ev, true));
+
+  // File input, drag-and-drop, and clipboard image paste
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    if (file) loadImageFile(file);
+  });
+
+  imgEmpty.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+  });
+  imgEmpty.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) loadImageFile(file);
+  });
+
+  document.addEventListener("paste", (ev) => {
+    const imageTab = document.getElementById("tab-image");
+    if (!imageTab?.classList.contains("active")) return;
+    const items = ev.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          ev.preventDefault();
+          loadImageFile(file);
+          return;
+        }
+      }
+    }
+  });
+
+  // Toolbar controls
+  btnUndo.addEventListener("click", () => {
+    if (boxes.length === 0) return;
+    boxes.pop();
+    render();
+  });
+
+  btnClearBoxes.addEventListener("click", () => {
+    if (boxes.length === 0) return;
+    boxes = [];
+    render();
+    showToast("已清除所有遮蔽框", "ok");
+  });
+
+  btnPreview.addEventListener("click", () => {
+    previewMode = !previewMode;
+    btnPreview.setAttribute("aria-pressed", String(previewMode));
+    btnPreview.textContent = previewMode ? "返回編輯" : "預覽結果";
+    render();
+  });
+
+  btnNewImage.addEventListener("click", resetEditor);
+
+  // Style controls
+  styleBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      styleBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      styleOpts.style = btn.dataset.style;
+      optSolid.classList.toggle("hidden", styleOpts.style !== "solid");
+      optMosaic.classList.toggle("hidden", styleOpts.style !== "mosaic");
+      optBlur.classList.toggle("hidden", styleOpts.style !== "blur");
+      if (previewMode) render();
+    });
+  });
+
+  swatches.forEach((sw) => {
+    sw.addEventListener("click", () => {
+      swatches.forEach((s) => s.classList.remove("active"));
+      sw.classList.add("active");
+      styleOpts.color = sw.dataset.color;
+      if (previewMode) render();
+    });
+  });
+
+  mosaicRange.addEventListener("input", () => {
+    styleOpts.mosaicSize = Number(mosaicRange.value);
+    mosaicVal.textContent = String(styleOpts.mosaicSize);
+    if (previewMode) render();
+  });
+
+  blurRange.addEventListener("input", () => {
+    styleOpts.blurStrength = Number(blurRange.value);
+    blurVal.textContent = String(styleOpts.blurStrength);
+    if (previewMode) render();
+  });
+
+  // Export actions
+  btnExport.addEventListener("click", async () => {
+    const blob = await renderRedactedBlob();
+    if (!blob) {
+      showToast("尚未載入圖片", "err");
+      return;
+    }
+    const file = new File([blob], "clean-redacted.png", { type: "image/png" });
+    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Clean My Data" });
+        return;
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+      }
+    }
+    triggerDownload(blob);
+    showToast("目前環境不支援檔案分享，已改為下載無 EXIF 的 PNG", "ok");
+  });
+
+  btnDownload.addEventListener("click", async () => {
+    const blob = await renderRedactedBlob();
+    if (!blob) {
+      showToast("尚未載入圖片", "err");
+      return;
+    }
+    triggerDownload(blob);
+    showToast("已匯出無 EXIF 中繼資料的乾淨 PNG", "ok");
+  });
+}

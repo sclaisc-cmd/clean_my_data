@@ -1,0 +1,10 @@
+{
+  "name": "clean-my-data-iphone-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Clean My Data — iPhone-first zero-build offline PWA (Phase 1: text redaction + manual image redaction)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
