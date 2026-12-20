@@ -1,0 +1,7 @@
+{
+  "name": "clean-my-data",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "."
+  }
+}
