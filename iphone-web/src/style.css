@@ -209,3 +209,104 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 }
 .toast.ok { border-left-color: var(--ok); }
 .toast.err { border-left-color: var(--danger); }
+
+.btn { cursor: pointer; }
+.chip, .seg-btn, .swatch, .tab-btn, .mapping-item button { cursor: pointer; }
+
+/* Responsive desktop / tablet-landscape layout */
+@media (min-width: 900px) {
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .tabbar {
+    position: static;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    gap: 4px;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .tab-btn {
+    flex: none;
+    padding: 8px 18px;
+    min-height: 38px;
+    border-radius: 7px;
+    font-size: 14px;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: var(--accent-strong);
+    color: #fff;
+  }
+
+  .content {
+    max-width: 1240px;
+    padding: 20px 24px 36px;
+  }
+
+  .text-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .text-col #text-input,
+  .text-col #text-output {
+    min-height: 260px;
+  }
+
+  .restore-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .mapping-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 8px;
+  }
+
+  .editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    align-items: start;
+  }
+  .editor-side {
+    position: sticky;
+    top: 84px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .editor-side .row .btn.primary,
+  .editor-side .row .btn.secondary {
+    flex: 1;
+  }
+  .editor-side .row .btn.block {
+    margin: 0;
+  }
+
+  .dropzone {
+    max-width: 640px;
+    margin: 40px auto;
+    padding: 56px 24px;
+  }
+
+  .toast {
+    bottom: 24px;
+  }
+}
