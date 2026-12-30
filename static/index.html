@@ -30,6 +30,7 @@
         <button class="tab-btn active" data-mode="image" role="tab" aria-selected="true" data-i18n="tab_image">圖片去敏</button>
         <button class="tab-btn" data-mode="text" role="tab" aria-selected="false" data-i18n="tab_text">文字去敏／還原</button>
         <button class="tab-btn" data-mode="pdf" role="tab" aria-selected="false" data-i18n="tab_pdf">PDF 去敏</button>
+        <button class="tab-btn" data-mode="batch" role="tab" aria-selected="false" data-i18n="tab_batch">批次去敏</button>
       </nav>
 
       <div class="topbar-actions">
@@ -96,6 +97,9 @@
           <div id="style-opt-blur" class="style-opt hidden">
             <label class="opt-label" for="blur-slider"><span data-i18n="opt_blur">模糊強度：</span><span id="blur-val">25</span></label>
             <input id="blur-slider" type="range" min="5" max="65" step="2" value="25" />
+          </div>
+          <div id="style-risk-hint" class="audit-hint warning hidden" data-i18n="style_risk_hint">
+            提醒：馬賽克／模糊可能被 AI 反推還原；高敏感資料建議改用「實心色塊」。
           </div>
         </section>
 
@@ -236,6 +240,8 @@
             </div>
           </div>
 
+          <div id="text-audit-banner" class="audit-banner hidden"></div>
+
           <div class="mapping-card">
             <div class="card-header">
               <h3 data-i18n="mapping_title">代號對照表（僅保留於本機瀏覽器，不會傳給 AI）</h3>
@@ -266,6 +272,92 @@
                 data-i18n-placeholder="restore_output_placeholder"
                 placeholder="還原後的完整回覆會顯示於此..."
               ></textarea>
+            </div>
+          </div>
+        </section>
+
+        <!-- BATCH MANUAL KEYWORD MODE -->
+        <section id="batch-workspace" class="mode-view hidden">
+          <div class="text-grid">
+            <div class="text-card">
+              <div class="card-header">
+                <h3 data-i18n="batch_rules_title">1. 手動關鍵字規則（僅存記憶體）</h3>
+                <div class="card-actions">
+                  <label class="btn btn-ghost btn-sm" for="batch-rules-import" data-i18n="btn_import_rules">匯入 .txt/.csv</label>
+                  <input id="batch-rules-import" type="file" accept=".txt,.csv,text/plain,text/csv" hidden />
+                  <button id="batch-rules-export-csv" type="button" class="btn btn-ghost btn-sm" data-i18n="btn_export_csv">匯出 CSV</button>
+                  <button id="batch-rules-export-txt" type="button" class="btn btn-ghost btn-sm" data-i18n="btn_export_txt">匯出 TXT</button>
+                  <button id="batch-rules-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="btn_clear_rules">清空</button>
+                </div>
+              </div>
+              <textarea
+                id="batch-rules-input"
+                class="code-textarea small"
+                data-i18n-placeholder="batch_rules_placeholder"
+                placeholder="每行一條，支援：&#10;王小明 => 客戶A&#10;ABC公司 -> [公司_1]&#10;專案代號&#10;或匯入 CSV（關鍵字,代號）"
+              ></textarea>
+              <div class="batch-options">
+                <label class="check-inline"><input id="batch-manual-only" type="checkbox" /> <span data-i18n="opt_manual_only">僅手動關鍵字（停用自動個資偵測）</span></label>
+                <label class="check-inline"><input id="batch-case-sensitive" type="checkbox" /> <span data-i18n="opt_case_sensitive">區分大小寫</span></label>
+                <span id="batch-rule-count" class="muted-text">已解析 0 條關鍵字</span>
+              </div>
+            </div>
+
+            <div class="text-card">
+              <div class="card-header">
+                <h3 data-i18n="batch_files_title">2. 選擇多個文字、圖片或 PDF 批次去敏</h3>
+                <div class="card-actions">
+                  <button id="btn-batch-run" type="button" class="btn btn-primary btn-sm" disabled data-i18n="btn_batch_run">開始批次去敏</button>
+                </div>
+              </div>
+              <div id="batch-dropzone" class="batch-dropzone">
+                <p id="batch-selected-info" class="muted-text" data-i18n="batch_files_hint">拖放或選擇多個檔案（文字 / 圖片 / PDF，上限 20 檔）</p>
+                <label class="btn btn-secondary btn-sm" for="batch-files-input" data-i18n="btn_choose_batch_files">選擇多個檔案</label>
+                <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,.png,.jpg,.jpeg,.webp,.bmp,application/pdf,text/*,image/*" hidden />
+              </div>
+              <div class="batch-options">
+                <label class="check-inline" for="batch-image-format">
+                  <span data-i18n="opt_batch_img_fmt">圖片匯出格式：</span>
+                  <select id="batch-image-format" class="batch-select">
+                    <option value="auto" data-i18n="fmt_auto">自動（照片→JPG／截圖→PNG）</option>
+                    <option value="jpeg">JPG</option>
+                    <option value="png">PNG</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="batch-results-card" class="mapping-card hidden">
+            <div class="card-header">
+              <h3 data-i18n="batch_results_title">處理結果</h3>
+              <div class="card-actions">
+                <span id="batch-results-summary" class="muted-text"></span>
+                <button id="btn-batch-download-zip" type="button" class="btn btn-primary btn-sm" data-i18n="btn_download_zip">打包下載 ZIP</button>
+              </div>
+            </div>
+            <div id="batch-audit-banner" class="audit-banner hidden"></div>
+            <div id="batch-results-list" class="batch-results-list"></div>
+          </div>
+
+          <div id="batch-mapping-card" class="mapping-card hidden">
+            <div class="card-header">
+              <h3 data-i18n="batch_mapping_title">批次合併代號對照表（僅保留於本機記憶體）</h3>
+            </div>
+            <div id="batch-mapping-list" class="mapping-list"></div>
+          </div>
+
+          <div class="restore-card">
+            <div class="card-header">
+              <h3 data-i18n="batch_restore_title">還原 AI 回覆（套用批次對照表）</h3>
+              <div class="card-actions">
+                <button id="btn-batch-restore" type="button" class="btn btn-secondary btn-sm" data-i18n="btn_restore_text">一鍵還原</button>
+                <button id="btn-batch-copy-restore" type="button" class="btn btn-primary btn-sm" data-i18n="btn_copy_restored_text">複製還原結果</button>
+              </div>
+            </div>
+            <div class="restore-grid">
+              <textarea id="batch-ai-reply" class="code-textarea small" data-i18n-placeholder="restore_input_placeholder" placeholder="把 AI 回答（含 [姓名_1]、[地址_1] 或自訂代號）貼到這裡..."></textarea>
+              <textarea id="batch-restored" class="code-textarea small" readonly data-i18n-placeholder="restore_output_placeholder" placeholder="還原後的完整回覆會顯示於此..."></textarea>
             </div>
           </div>
         </section>

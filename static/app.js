@@ -10,6 +10,26 @@
       tab_image: "圖片去敏",
       tab_text: "文字去敏／還原",
       tab_pdf: "PDF 去敏",
+      tab_batch: "批次去敏",
+      batch_rules_title: "1. 手動關鍵字規則（僅存記憶體）",
+      btn_import_rules: "匯入 .txt/.csv",
+      btn_export_csv: "匯出 CSV",
+      btn_export_txt: "匯出 TXT",
+      btn_clear_rules: "清空",
+      batch_rules_placeholder: "每行一條，支援：\n王小明 => 客戶A\nABC公司 -> [公司_1]\n專案代號\n或匯入 CSV（關鍵字,代號）",
+      opt_manual_only: "僅手動關鍵字（停用自動個資偵測）",
+      opt_case_sensitive: "區分大小寫",
+      batch_files_title: "2. 選擇多個文字、圖片或 PDF 批次去敏",
+      btn_batch_run: "開始批次去敏",
+      batch_files_hint: "拖放或選擇多個檔案（文字 / 圖片 / PDF，上限 20 檔）",
+      opt_batch_img_fmt: "圖片匯出格式：",
+      fmt_auto: "自動（照片→JPG／截圖→PNG）",
+      style_risk_hint: "提醒：馬賽克／模糊可能被 AI 反推還原；高敏感資料建議改用「實心色塊」。",
+      btn_choose_batch_files: "選擇多個檔案",
+      batch_results_title: "處理結果",
+      btn_download_zip: "打包下載 ZIP",
+      batch_mapping_title: "批次合併代號對照表（僅保留於本機記憶體）",
+      batch_restore_title: "還原 AI 回覆（套用批次對照表）",
       btn_clear: "清除暫存",
       btn_clear_title: "清除記憶體暫存與目前工作內容",
       btn_shutdown: "退出程式",
@@ -120,6 +140,26 @@
       tab_image: "Image Redact",
       tab_text: "Text Redact / Restore",
       tab_pdf: "PDF Redact",
+      tab_batch: "Batch",
+      batch_rules_title: "1. Manual Keyword Rules (Memory Only)",
+      btn_import_rules: "Import .txt/.csv",
+      btn_export_csv: "Export CSV",
+      btn_export_txt: "Export TXT",
+      btn_clear_rules: "Clear",
+      batch_rules_placeholder: "One rule per line:\nAlice => ClientA\nAcme Corp -> [COMPANY_1]\nProjectCodename\nOr import CSV (keyword,replacement)",
+      opt_manual_only: "Manual keywords only (disable auto PII)",
+      opt_case_sensitive: "Case sensitive",
+      batch_files_title: "2. Select Multiple Text, Image, or PDF Files",
+      btn_batch_run: "Run Batch Redact",
+      batch_files_hint: "Drop or choose files (Text / Image / PDF, max 20)",
+      opt_batch_img_fmt: "Image Format: ",
+      fmt_auto: "Auto (Photo→JPG / Screenshot→PNG)",
+      style_risk_hint: "Note: Mosaic/blur may be reversible by AI. Use Solid fill for highly sensitive data.",
+      btn_choose_batch_files: "Choose Files",
+      batch_results_title: "Results",
+      btn_download_zip: "Download ZIP",
+      batch_mapping_title: "Combined Mapping Table (Memory Only)",
+      batch_restore_title: "Restore AI Reply (Batch Mapping)",
       btn_clear: "Clear",
       btn_clear_title: "Clear all in-memory sessions and current workspace",
       btn_shutdown: "Exit",
@@ -465,12 +505,15 @@
 
   function updateModeUI() {
     const isText = state.mode === "text";
-    $("canvas-workspace").classList.toggle("hidden", isText);
+    const isBatch = state.mode === "batch";
+    $("canvas-workspace").classList.toggle("hidden", isText || isBatch);
     $("text-workspace").classList.toggle("hidden", !isText);
+    const batchWs = $("batch-workspace");
+    if (batchWs) batchWs.classList.toggle("hidden", !isBatch);
     $("redaction-style-panel").classList.toggle("hidden", isText);
-    $("detection-list-panel").classList.toggle("hidden", isText);
+    $("detection-list-panel").classList.toggle("hidden", isText || isBatch);
 
-    if (!isText) {
+    if (!isText && !isBatch) {
       const hasImage = state.mode === "image" && Boolean(state.imageSessionId && state.imageEl);
       const hasPdf = state.mode === "pdf" && Boolean(state.pdfSessionId && state.pdfPages.length);
       const showEditor = hasImage || hasPdf;
@@ -978,6 +1021,19 @@
       $("text-redacted").value = data.redacted_text;
       state.textMappings = data.mappings || [];
       renderTextMappings();
+
+      const banner = $("text-audit-banner");
+      if (banner && data.audit) {
+        banner.classList.remove("hidden", "ok", "warning");
+        if (data.audit.residual_pii_count > 0) {
+          banner.classList.add("warning");
+          const samples = (data.audit.residual_samples || []).join("、");
+          banner.textContent = `⚠ 二次掃描發現 ${data.audit.residual_pii_count} 處疑似殘留敏感資訊${samples ? `（範例：${samples}）` : ""}，請人工複核後再貼給 AI。`;
+        } else {
+          banner.classList.add("ok");
+          banner.textContent = "✓ 安全稽核通過：二次掃描未發現殘留敏感資訊。";
+        }
+      }
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -1116,6 +1172,8 @@
         $("style-opt-solid").classList.toggle("hidden", state.style !== "solid");
         $("style-opt-mosaic").classList.toggle("hidden", state.style !== "mosaic");
         $("style-opt-blur").classList.toggle("hidden", state.style !== "blur");
+        const riskHint = $("style-risk-hint");
+        if (riskHint) riskHint.classList.toggle("hidden", state.style === "solid");
         renderCanvas();
       });
     });
@@ -1408,5 +1466,316 @@
     });
   }
 
-  document.addEventListener("DOMContentLoaded", init);
+  // -------------------------------------------------------------------------
+  // Batch Manual Keyword Redaction (memory-only, zero localStorage)
+  // -------------------------------------------------------------------------
+  const batchState = {
+    files: [],
+    batchId: null,
+    mappings: [],
+  };
+
+  function parseBatchRulesLocal(rawText, caseSensitive) {
+    const collected = [];
+    const lines = String(rawText || "").split(/\r?\n/);
+    for (let idx = 0; idx < lines.length; idx++) {
+      const line = lines[idx].trim();
+      if (!line || line.startsWith("#")) continue;
+      if (line.includes("=>") || line.includes("->") || line.includes("：")) {
+        const m = /^(.+?)\s*(?:=>|->|：)\s*(.*)$/.exec(line);
+        if (m && m[1].trim()) {
+          collected.push({ keyword: m[1].trim(), replacement: (m[2] || "").trim() || null });
+          continue;
+        }
+      }
+      if (line.includes(",") && !line.includes("，") && !line.includes("、") && !line.includes(";") && !line.includes("；")) {
+        const cols = line.split(",").map((c) => c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"'));
+        if (cols.length === 2 || cols.length === 3) {
+          if (idx === 0 && ["keyword", "term", "關鍵字", "原始詞"].includes(cols[0].toLowerCase())) continue;
+          if (cols[0]) {
+            collected.push({ keyword: cols[0], replacement: cols[1] || null, group: cols[2] || "" });
+            continue;
+          }
+        }
+      }
+      line.split(/[,，、;；]+/).forEach((part) => {
+        const t = part.trim();
+        if (t) collected.push({ keyword: t, replacement: null });
+      });
+    }
+    const dedup = new Map();
+    for (const r of collected) {
+      const k = caseSensitive ? r.keyword : r.keyword.toLowerCase();
+      dedup.set(k, r);
+    }
+    return [...dedup.values()].sort((a, b) => b.keyword.length - a.keyword.length);
+  }
+
+  function initBatchMode() {
+    const rulesInput = $("batch-rules-input");
+    const ruleCount = $("batch-rule-count");
+    const rulesImport = $("batch-rules-import");
+    const btnExportCsv = $("batch-rules-export-csv");
+    const btnExportTxt = $("batch-rules-export-txt");
+    const btnClearRules = $("batch-rules-clear");
+    const chkManualOnly = $("batch-manual-only");
+    const chkCaseSensitive = $("batch-case-sensitive");
+    const filesInput = $("batch-files-input");
+    const dropzone = $("batch-dropzone");
+    const selectedInfo = $("batch-selected-info");
+    const btnRun = $("btn-batch-run");
+    const resultsCard = $("batch-results-card");
+    const resultsSummary = $("batch-results-summary");
+    const resultsList = $("batch-results-list");
+    const btnZip = $("btn-batch-download-zip");
+    const mappingCard = $("batch-mapping-card");
+    const mappingList = $("batch-mapping-list");
+    const aiReply = $("batch-ai-reply");
+    const restoredOut = $("batch-restored");
+    const btnRestore = $("btn-batch-restore");
+    const btnCopyRestore = $("btn-batch-copy-restore");
+
+    if (!rulesInput || !filesInput) return;
+
+    function updateCount() {
+      const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);
+      const mapped = rules.filter((r) => r.replacement).length;
+      ruleCount.textContent = mapped > 0
+        ? `已解析 ${rules.length} 條規則（${mapped} 條指定代號）`
+        : `已解析 ${rules.length} 條關鍵字`;
+    }
+
+    function updateFilesUI() {
+      if (batchState.files.length === 0) {
+        selectedInfo.textContent = t("batch_files_hint");
+        btnRun.disabled = true;
+      } else {
+        selectedInfo.textContent = `已選擇 ${batchState.files.length} 個檔案`;
+        btnRun.disabled = false;
+      }
+    }
+
+    function escapeCsv(v) {
+      const s = String(v ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function downloadText(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
+    }
+
+    rulesInput.addEventListener("input", updateCount);
+    chkCaseSensitive.addEventListener("change", updateCount);
+
+    rulesImport.addEventListener("change", async () => {
+      const file = rulesImport.files && rulesImport.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const prev = rulesInput.value.trim();
+      rulesInput.value = prev ? `${prev}\n${text.trim()}` : text.trim();
+      rulesImport.value = "";
+      updateCount();
+      showToast("已匯入規則檔（僅存記憶體）", "success");
+    });
+
+    btnExportCsv.addEventListener("click", () => {
+      const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);
+      if (!rules.length) return showToast("沒有可匯出的規則", "error");
+      const lines = ["keyword,replacement,group", ...rules.map((r) => [escapeCsv(r.keyword), escapeCsv(r.replacement || ""), escapeCsv(r.group || "")].join(","))];
+      downloadText(lines.join("\n") + "\n", "keyword-rules.csv", "text/csv;charset=utf-8");
+    });
+
+    btnExportTxt.addEventListener("click", () => {
+      const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);
+      if (!rules.length) return showToast("沒有可匯出的規則", "error");
+      const lines = rules.map((r) => (r.replacement ? `${r.keyword} => ${r.replacement}` : r.keyword));
+      downloadText(lines.join("\n") + "\n", "keyword-rules.txt", "text/plain;charset=utf-8");
+    });
+
+    btnClearRules.addEventListener("click", () => {
+      rulesInput.value = "";
+      updateCount();
+    });
+
+    function queueFiles(list) {
+      batchState.files = Array.from(list || []).slice(0, 20);
+      updateFilesUI();
+    }
+
+    filesInput.addEventListener("change", () => {
+      queueFiles(filesInput.files);
+      filesInput.value = "";
+    });
+    ["dragenter", "dragover"].forEach((evt) => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("drag-over"); }));
+    ["dragleave", "drop"].forEach((evt) => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("drag-over"); }));
+    dropzone.addEventListener("drop", (e) => queueFiles(e.dataTransfer && e.dataTransfer.files));
+
+    btnRun.addEventListener("click", async () => {
+      if (!batchState.files.length) return;
+      const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);
+      const fd = new FormData();
+      batchState.files.forEach((f) => fd.append("files", f));
+      fd.append("categories", JSON.stringify([...state.enabledCategories]));
+      fd.append("custom_rules", JSON.stringify(rules));
+      fd.append("case_sensitive", String(chkCaseSensitive.checked));
+      fd.append("manual_only", String(chkManualOnly.checked));
+      fd.append("lang", state.lang);
+      fd.append("style", state.style);
+      fd.append("color", state.color);
+      fd.append("blur_strength", String(state.blurStrength));
+      fd.append("mosaic_size", String(state.mosaicSize));
+
+      const imgFmtSelect = $("batch-image-format");
+      if (imgFmtSelect) fd.append("image_output_format", imgFmtSelect.value || "auto");
+
+      showLoading("正在批次去敏檔案...");
+      try {
+        const res = await fetch("/api/batch/redact", { method: "POST", body: fd });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "批次去敏失敗");
+        }
+        const data = await res.json();
+        batchState.batchId = data.batch_id;
+        batchState.mappings = data.mappings || [];
+
+        resultsCard.classList.remove("hidden");
+        resultsList.innerHTML = "";
+        const okCount = data.files.filter((f) => !f.error).length;
+        resultsSummary.textContent = `完成 ${okCount} / ${data.files.length} 檔，共 ${data.total_hits} 處`;
+        btnZip.disabled = okCount === 0;
+
+        const batchBanner = $("batch-audit-banner");
+        const sum = data.audit_summary || {};
+        if (batchBanner) {
+          const parts = [];
+          if (sum.exif_checked > 0) parts.push(`EXIF 已清除 ${sum.exif_clean}/${sum.exif_checked}`);
+          if (sum.pdf_checked > 0) parts.push(`PDF 零文字層 ${sum.pdf_clean}/${sum.pdf_checked}`);
+          if (sum.residual_text_total > 0) parts.push(`疑似殘留敏感字 ${sum.residual_text_total} 處`);
+          if (sum.style === "mosaic" || sum.style === "blur") parts.push("馬賽克／模糊可能被 AI 反推");
+          batchBanner.classList.remove("hidden", "ok", "warning");
+          if (sum.warnings_total > 0) {
+            batchBanner.classList.add("warning");
+            batchBanner.textContent = `⚠ 安全稽核提醒：${parts.join(" · ") || `${sum.warnings_total} 項警示`}`;
+          } else {
+            batchBanner.classList.add("ok");
+            batchBanner.textContent = `✓ 安全稽核通過${parts.length ? `：${parts.join(" · ")}` : ""}`;
+          }
+        }
+
+        data.files.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = item.error ? "batch-result-row error" : "batch-result-row";
+          const left = document.createElement("div");
+          const title = document.createElement("div");
+          title.textContent = item.error ? item.filename : item.redacted_filename;
+          if (!item.error && item.audit) {
+            const badge = document.createElement("span");
+            const hasWarn = item.audit.warnings && item.audit.warnings.length > 0;
+            badge.className = hasWarn ? "audit-badge warning" : "audit-badge ok";
+            if (item.kind === "image") {
+              badge.textContent = item.audit.exif_stripped ? (hasWarn ? "⚠ 樣式" : "✓ EXIF=0") : "⚠ EXIF";
+            } else if (item.kind === "pdf") {
+              badge.textContent = (item.audit.residual_text_chars === 0 && item.audit.metadata_cleared)
+                ? (hasWarn ? "⚠ 樣式" : "✓ 零文字層")
+                : "⚠ 檢查";
+            } else {
+              badge.textContent = item.audit.residual_pii_count > 0 ? `⚠ 殘留${item.audit.residual_pii_count}` : "✓ 無殘留";
+            }
+            if (hasWarn) badge.title = item.audit.warnings.join("\n");
+            title.appendChild(badge);
+          }
+          const meta = document.createElement("div");
+          meta.className = "batch-result-meta";
+          const kindLabel = item.kind === "pdf" ? "PDF（光柵化）" : (item.kind === "image" ? "圖片（無 EXIF）" : "文字");
+          meta.textContent = item.error
+            ? `失敗：${item.error}`
+            : `${kindLabel} · 遮蔽 ${item.hit_count} 處 · ${(item.size_bytes / 1024).toFixed(1)} KB`;
+          left.append(title, meta);
+          row.appendChild(left);
+          if (!item.error) {
+            const dl = document.createElement("a");
+            dl.className = "btn btn-secondary btn-sm";
+            dl.href = `/api/batch/${data.batch_id}/file/${item.file_id}`;
+            dl.download = item.redacted_filename;
+            dl.textContent = "下載";
+            row.appendChild(dl);
+          }
+          resultsList.appendChild(row);
+        });
+
+        mappingList.innerHTML = "";
+        if (batchState.mappings.length > 0) {
+          mappingCard.classList.remove("hidden");
+          batchState.mappings.forEach((m) => {
+            const chip = document.createElement("div");
+            chip.className = "mapping-chip";
+            const ph = document.createElement("span");
+            ph.className = "mapping-ph";
+            ph.textContent = m.placeholder;
+            const orig = document.createElement("span");
+            orig.textContent = `${m.original} (×${m.count})`;
+            chip.append(ph, orig);
+            mappingList.appendChild(chip);
+          });
+        } else {
+          mappingCard.classList.add("hidden");
+        }
+        showToast(`批次去敏完成：${okCount}/${data.files.length} 檔`, "success");
+      } catch (err) {
+        showToast(err.message || "批次去敏失敗", "error");
+      } finally {
+        hideLoading();
+      }
+    });
+
+    btnZip.addEventListener("click", () => {
+      if (!batchState.batchId) return;
+      window.location.href = `/api/batch/${batchState.batchId}/download`;
+    });
+
+    btnRestore.addEventListener("click", async () => {
+      const text = aiReply.value || "";
+      if (!text.trim() || !batchState.mappings.length) return;
+      try {
+        const res = await fetch("/api/text/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, mappings: batchState.mappings }),
+        });
+        if (!res.ok) throw new Error("還原失敗");
+        const data = await res.json();
+        restoredOut.value = data.restored_text || "";
+        showToast(t("toast_restore_ok"), "success");
+      } catch (err) {
+        showToast(err.message || "還原失敗", "error");
+      }
+    });
+
+    btnCopyRestore.addEventListener("click", async () => {
+      if (!restoredOut.value) return;
+      try {
+        await navigator.clipboard.writeText(restoredOut.value);
+        showToast(t("toast_copy_restored_ok"), "success");
+      } catch {
+        showToast("複製失敗", "error");
+      }
+    });
+
+    updateCount();
+    updateFilesUI();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    init();
+    initBatchMode();
+  });
 })();

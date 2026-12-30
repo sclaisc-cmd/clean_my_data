@@ -149,3 +149,40 @@ def test_pdf_table_label_value_cells_and_hk_address():
     assert covered(300, 136), [(d.label, d.text, d.bbox) for d in dets]
     assert covered(300, 154), [(d.label, d.text, d.bbox) for d in dets]
 
+
+def test_security_audit_image_and_pdf():
+    from app.security_audit import audit_image_bytes, audit_pdf_bytes
+
+    img = Image.new("RGB", (60, 60), (255, 255, 255))
+    exif = Image.Exif()
+    exif[0x010F] = "LeakCam"
+    buf_dirty = io.BytesIO()
+    img.save(buf_dirty, format="JPEG", exif=exif.tobytes())
+    dirty_res = audit_image_bytes(buf_dirty.getvalue(), style="solid")
+    assert dirty_res.exif_stripped is False
+    assert dirty_res.passed is False
+
+    buf_clean = io.BytesIO()
+    img.save(buf_clean, format="PNG")
+    clean_res = audit_image_bytes(buf_clean.getvalue(), style="solid")
+    assert clean_res.exif_stripped is True
+    assert clean_res.passed is True
+
+    blur_res = audit_image_bytes(buf_clean.getvalue(), style="blur")
+    assert blur_res.exif_stripped is True
+    assert blur_res.style_warning is not None
+    assert blur_res.passed is False
+
+    # Dirty PDF with text & metadata
+    doc = fitz.open()
+    p = doc.new_page(width=200, height=200)
+    p.insert_text((20, 40), "Hidden text", fontsize=12)
+    doc.set_metadata({"author": "SecretAuthor"})
+    pdf_dirty = doc.tobytes()
+    doc.close()
+
+    pdf_res = audit_pdf_bytes(pdf_dirty, style="solid")
+    assert pdf_res.residual_text_chars > 0
+    assert pdf_res.metadata_cleared is False
+    assert pdf_res.passed is False
+

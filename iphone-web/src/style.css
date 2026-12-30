@@ -310,3 +310,88 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
     bottom: 24px;
   }
 }
+
+/* Batch manual keyword redaction styles */
+.btn-sm {
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.muted-tag {
+  font-size: 12px;
+  color: var(--muted);
+}
+.toggle-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+.toggle-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-strong);
+}
+.batch-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.batch-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.batch-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.batch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.batch-item.error {
+  border-color: rgba(239, 68, 68, 0.6);
+}
+.batch-item-info {
+  min-width: 0;
+  flex: 1;
+}
+.batch-item-name {
+  font-weight: 600;
+  font-size: 14px;
+  word-break: break-all;
+}
+.batch-item-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.batch-item.error .batch-item-meta {
+  color: #fca5a5;
+}
+.batch-dl-btn {
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+@media (min-width: 900px) {
+  .batch-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+}

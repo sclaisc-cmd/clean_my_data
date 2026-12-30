@@ -35,6 +35,7 @@
           <button class="tab-btn active" data-tab="text" role="tab" aria-selected="true">文字去敏</button>
           <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">圖片遮蔽</button>
           <button class="tab-btn" data-tab="pdf" role="tab" aria-selected="false">PDF 去敏</button>
+          <button class="tab-btn" data-tab="batch" role="tab" aria-selected="false">批次去敏</button>
         </nav>
       </header>
 
@@ -54,8 +55,12 @@
               <details class="opts">
                 <summary>偵測設定</summary>
                 <div id="cat-list" class="chips"></div>
-                <label class="field-label" for="custom-kw">自訂敏感詞（每行或逗號分隔）</label>
-                <textarea id="custom-kw" rows="2" placeholder="公司名稱、專案代號…"></textarea>
+                <label class="field-label" for="custom-kw">自訂敏感詞（支援「關鍵字 => 代號」或換行／逗號分隔）</label>
+                <textarea id="custom-kw" rows="2" placeholder="王小明 => 客戶A&#10;ABC公司, 專案代號"></textarea>
+                <div class="row">
+                  <label class="toggle-check"><input id="text-manual-only" type="checkbox" /> 僅手動關鍵字</label>
+                  <label class="toggle-check"><input id="text-case-sensitive" type="checkbox" /> 區分大小寫</label>
+                </div>
                 <div class="row">
                   <span class="field-label inline">代號語言</span>
                   <div class="seg" role="group" aria-label="placeholder language">
@@ -238,6 +243,82 @@
               </div>
             </div>
           </div>
+        </section>
+        <!-- BATCH KEYWORD TAB -->
+        <section id="tab-batch" class="tab">
+          <div class="batch-grid">
+            <div class="batch-card">
+              <div class="field-label" style="margin-top:0">1. 手動關鍵字規則（僅存記憶體，關閉分頁即清空）</div>
+              <textarea
+                id="batch-rules-input"
+                rows="7"
+                placeholder="每行一條，支援以下格式：&#10;王小明 => 客戶A&#10;ABC有限公司 -> [公司_1]&#10;機密專案代號&#10;或匯入 CSV（關鍵字,代號）"
+              ></textarea>
+              <div class="row" style="justify-content:space-between">
+                <span id="batch-rule-count" class="muted-tag">已解析 0 條關鍵字</span>
+                <div class="row" style="margin:0">
+                  <label class="btn ghost btn-sm">
+                    匯入 .txt/.csv
+                    <input id="batch-rules-import" type="file" accept=".txt,.csv,text/plain,text/csv" hidden />
+                  </label>
+                  <button id="batch-rules-export-csv" class="btn ghost btn-sm" type="button">匯出 CSV</button>
+                  <button id="batch-rules-export-txt" class="btn ghost btn-sm" type="button">匯出 TXT</button>
+                  <button id="batch-rules-clear" class="btn ghost btn-sm" type="button">清空</button>
+                </div>
+              </div>
+              <div class="row">
+                <label class="toggle-check"><input id="batch-manual-only" type="checkbox" /> 僅手動關鍵字（停用自動個資偵測）</label>
+                <label class="toggle-check"><input id="batch-case-sensitive" type="checkbox" /> 區分大小寫</label>
+              </div>
+            </div>
+
+            <div class="batch-card">
+              <div class="field-label" style="margin-top:0">2. 選擇多個文字檔或 PDF 批次去敏</div>
+              <div id="batch-dropzone" class="dropzone" style="margin-top:8px;padding:24px 14px">
+                <p class="dz-title" style="font-size:16px">拖放多個檔案至此，或點擊選擇</p>
+                <p id="batch-selected-info" class="dz-sub">尚未選擇檔案（支援 .txt / .md / .csv / .log / .json / .pdf，上限 20 檔）</p>
+                <div class="row center">
+                  <label class="btn secondary">
+                    選擇多個檔案
+                    <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,application/pdf,text/*" hidden />
+                  </label>
+                </div>
+              </div>
+              <button id="batch-run" class="btn primary block" type="button" disabled>開始批次去敏</button>
+            </div>
+          </div>
+
+          <div id="batch-results-wrap" class="batch-card hidden" style="margin-top:16px">
+            <div class="row" style="justify-content:space-between;margin-top:0">
+              <div id="batch-results-summary" class="field-label" style="margin:0"></div>
+              <div class="row" style="margin:0">
+                <button id="batch-download-zip" class="btn primary btn-sm" type="button">打包下載 ZIP</button>
+                <button id="batch-clear-all" class="btn ghost btn-sm" type="button">清除暫存</button>
+              </div>
+            </div>
+            <div id="batch-results-list" class="batch-results-list"></div>
+          </div>
+
+          <div id="batch-mapping-wrap" class="hidden" style="margin-top:16px">
+            <div class="field-label">批次合併代號對照表（僅存記憶體）</div>
+            <div id="batch-mapping-list" class="mapping-list"></div>
+          </div>
+
+          <details class="opts" id="batch-restore-box" style="margin-top:14px">
+            <summary>還原 AI 回覆（批次對照表）</summary>
+            <div class="restore-grid">
+              <div>
+                <label class="field-label" for="batch-restore-input">貼上含代號或自訂名稱的 AI 回覆</label>
+                <textarea id="batch-restore-input" rows="5" placeholder="例如：請通知 客戶A 或 [姓名_1]…"></textarea>
+                <button id="batch-restore-btn" class="btn secondary block" type="button">一鍵還原</button>
+              </div>
+              <div>
+                <label class="field-label" for="batch-restore-output">還原結果</label>
+                <textarea id="batch-restore-output" rows="5" readonly></textarea>
+                <button id="batch-copy-restore" class="btn ghost block" type="button">複製還原結果</button>
+              </div>
+            </div>
+          </details>
         </section>
       </main>
     </div>
