@@ -372,9 +372,8 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
   const bw = new Uint8Array(n);
   for (let i = 0; i < n; i++) bw[i] = gray[i] <= thresh ? 1 : 0;
 
-  // Separable morphological dilation (radius r) to merge dense 2D code modules into a solid blob
-  const ksize = Math.max(3, Math.min(7, Math.round(Math.max(w, h) / 150)));
-  const rad = Math.max(1, ksize >> 1);
+  // Separable morphological dilation (radius 1..2) merges dense 2D modules without bridging to nearby borders
+  const rad = Math.max(1, Math.min(2, Math.round(Math.max(w, h) / 450)));
   const tmp = new Uint8Array(n);
   for (let y = 0; y < h; y++) {
     const rowOff = y * w;
@@ -410,7 +409,7 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
   // BFS connected components
   const visited = new Uint8Array(n);
   const queue = new Int32Array(n);
-  const minSide = Math.max(24, Math.floor(Math.min(w, h) * 0.03));
+  const minSide = Math.max(18, Math.floor(Math.min(w, h) * 0.02));
   const maxSide = Math.max(minSide + 1, Math.floor(Math.min(w, h) * 0.35));
   const results = [];
 
