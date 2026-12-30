@@ -13,6 +13,7 @@
       tab_batch: "批次去敏",
       batch_rules_title: "1. 手動關鍵字規則（僅存記憶體）",
       btn_import_rules: "匯入 .txt/.csv",
+      btn_csv_template: "下載範本",
       btn_export_csv: "匯出 CSV",
       btn_export_txt: "匯出 TXT",
       btn_clear_rules: "清空",
@@ -143,6 +144,7 @@
       tab_batch: "Batch",
       batch_rules_title: "1. Manual Keyword Rules (Memory Only)",
       btn_import_rules: "Import .txt/.csv",
+      btn_csv_template: "CSV Template",
       btn_export_csv: "Export CSV",
       btn_export_txt: "Export TXT",
       btn_clear_rules: "Clear",
@@ -1515,6 +1517,7 @@
     const rulesInput = $("batch-rules-input");
     const ruleCount = $("batch-rule-count");
     const rulesImport = $("batch-rules-import");
+    const btnDownloadTemplate = $("batch-rules-download-template");
     const btnExportCsv = $("batch-rules-export-csv");
     const btnExportTxt = $("batch-rules-export-txt");
     const btnClearRules = $("batch-rules-clear");
@@ -1585,6 +1588,21 @@
       updateCount();
       showToast("已匯入規則檔（僅存記憶體）", "success");
     });
+
+    if (btnDownloadTemplate) {
+      btnDownloadTemplate.addEventListener("click", () => {
+        const csv = [
+          "keyword,replacement,group",
+          "王小明,客戶A,姓名",
+          "陳大文,客戶B,姓名",
+          "大華有限公司,公司A,機構",
+          "ABC Holdings Limited,Company B,機構",
+          "秘密專案代號,,專案",
+        ].join("\n") + "\n";
+        downloadText(csv, "keyword-rules-template.csv", "text/csv;charset=utf-8");
+        showToast("已下載 CSV 範本", "success");
+      });
+    }
 
     btnExportCsv.addEventListener("click", () => {
       const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);

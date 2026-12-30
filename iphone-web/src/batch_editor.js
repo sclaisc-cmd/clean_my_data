@@ -74,6 +74,7 @@ export function initBatchEditor(showToast, getSharedOptions) {
   const rulesInput = document.getElementById("batch-rules-input");
   const ruleCount = document.getElementById("batch-rule-count");
   const rulesImportInput = document.getElementById("batch-rules-import");
+  const btnDownloadTemplate = document.getElementById("batch-rules-download-template");
   const btnExportCsv = document.getElementById("batch-rules-export-csv");
   const btnExportTxt = document.getElementById("batch-rules-export-txt");
   const btnClearRules = document.getElementById("batch-rules-clear");
@@ -406,6 +407,20 @@ export function initBatchEditor(showToast, getSharedOptions) {
       rulesImportInput.value = "";
     }
   });
+
+  if (btnDownloadTemplate) {
+    btnDownloadTemplate.addEventListener("click", () => {
+      const sample = [
+        { keyword: "王小明", replacement: "客戶A", group: "姓名" },
+        { keyword: "陳大文", replacement: "客戶B", group: "姓名" },
+        { keyword: "大華有限公司", replacement: "公司A", group: "機構" },
+        { keyword: "ABC Holdings Limited", replacement: "Company B", group: "機構" },
+        { keyword: "秘密專案代號", replacement: "", group: "專案" },
+      ];
+      downloadBlob(new Blob([formatRulesCsv(sample)], { type: "text/csv;charset=utf-8" }), "keyword-rules-template.csv");
+      showToast("已下載 CSV 範本", "ok");
+    });
+  }
 
   btnExportCsv.addEventListener("click", () => {
     const rules = getParsedRules();
