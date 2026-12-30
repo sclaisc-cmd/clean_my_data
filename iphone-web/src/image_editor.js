@@ -26,6 +26,7 @@ export function initImageEditor(showToast) {
   const btnNewImage = document.getElementById("btn-new-image");
 
   const styleBtns = [...document.querySelectorAll("[data-style]")];
+  const formatBtns = [...document.querySelectorAll("[data-format]")];
   const swatches = [...document.querySelectorAll(".swatch")];
   const optSolid = document.getElementById("opt-solid");
   const optMosaic = document.getElementById("opt-mosaic");
@@ -39,6 +40,15 @@ export function initImageEditor(showToast) {
   let baseCtx = null;
   let boxes = [];
   let previewMode = false;
+  let exportFormat = "jpeg";
+
+  const JPEG_QUALITY = 0.88;
+
+  function setExportFormat(fmt) {
+    exportFormat = fmt === "png" ? "png" : "jpeg";
+    formatBtns.forEach((b) => b.classList.toggle("active", b.dataset.format === exportFormat));
+    btnDownload.textContent = exportFormat === "png" ? "下載 PNG" : "下載 JPG";
+  }
 
   const styleOpts = {
     style: "solid",
@@ -183,6 +193,7 @@ export function initImageEditor(showToast) {
       canvas.height = h;
       boxes = [];
       previewMode = false;
+      setExportFormat(file.type === "image/png" ? "png" : "jpeg");
       btnPreview.setAttribute("aria-pressed", "false");
       btnPreview.textContent = "預覽結果";
 
@@ -220,6 +231,13 @@ export function initImageEditor(showToast) {
     updateHint();
   }
 
+  function exportMeta() {
+    if (exportFormat === "png") {
+      return { mime: "image/png", filename: "clean-redacted.png", label: "PNG", quality: undefined };
+    }
+    return { mime: "image/jpeg", filename: "clean-redacted.jpg", label: "JPG", quality: JPEG_QUALITY };
+  }
+
   function renderRedactedBlob() {
     if (!baseCanvas || !baseCtx) return Promise.resolve(null);
     const w = baseCanvas.width;
@@ -233,14 +251,15 @@ export function initImageEditor(showToast) {
       redactBuffer(imgData, boxes, styleOpts);
     }
     tctx.putImageData(imgData, 0, 0);
-    return new Promise((resolve) => temp.toBlob((blob) => resolve(blob), "image/png"));
+    const { mime, quality } = exportMeta();
+    return new Promise((resolve) => temp.toBlob((blob) => resolve(blob), mime, quality));
   }
 
-  function triggerDownload(blob) {
+  function triggerDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "clean-redacted.png";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -441,6 +460,10 @@ export function initImageEditor(showToast) {
     if (previewMode) render();
   });
 
+  formatBtns.forEach((btn) => {
+    btn.addEventListener("click", () => setExportFormat(btn.dataset.format));
+  });
+
   // Export actions
   btnExport.addEventListener("click", async () => {
     const blob = await renderRedactedBlob();
@@ -448,7 +471,8 @@ export function initImageEditor(showToast) {
       showToast("尚未載入圖片", "err");
       return;
     }
-    const file = new File([blob], "clean-redacted.png", { type: "image/png" });
+    const { mime, filename, label } = exportMeta();
+    const file = new File([blob], filename, { type: mime });
     if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title: "Clean My Data" });
@@ -457,8 +481,8 @@ export function initImageEditor(showToast) {
         if (err?.name === "AbortError") return;
       }
     }
-    triggerDownload(blob);
-    showToast("目前環境不支援檔案分享，已改為下載無 EXIF 的 PNG", "ok");
+    triggerDownload(blob, filename);
+    showToast(`目前環境不支援檔案分享，已改為下載無 EXIF 的 ${label}`, "ok");
   });
 
   btnDownload.addEventListener("click", async () => {
@@ -467,7 +491,8 @@ export function initImageEditor(showToast) {
       showToast("尚未載入圖片", "err");
       return;
     }
-    triggerDownload(blob);
-    showToast("已匯出無 EXIF 中繼資料的乾淨 PNG", "ok");
+    const { filename, label } = exportMeta();
+    triggerDownload(blob, filename);
+    showToast(`已匯出無 EXIF 中繼資料的乾淨 ${label}`, "ok");
   });
 }
