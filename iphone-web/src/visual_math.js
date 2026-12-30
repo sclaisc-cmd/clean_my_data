@@ -473,6 +473,38 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
     const rectFill = area / (bwW * bwH);
     if (rectFill < 0.75) continue;
 
+    // Re-threshold candidate ROI with its own local Otsu threshold so page-wide
+    // brightness (e.g. light-gray statement boxes) cannot collapse dense QR modules to black.
+    const locHist = new Uint32Array(256);
+    const totalPx = cw * ch;
+    let locSumAll = 0;
+    for (let y = cy1; y <= cy2; y++) {
+      const rowOff = y * w;
+      for (let x = cx1; x <= cx2; x++) {
+        const g = gray[rowOff + x];
+        locHist[g]++;
+        locSumAll += g;
+      }
+    }
+    let locSumB = 0;
+    let locWB = 0;
+    let locVarMax = -1;
+    let locThresh = thresh;
+    for (let t = 0; t < 256; t++) {
+      locWB += locHist[t];
+      if (locWB === 0) continue;
+      const locWF = totalPx - locWB;
+      if (locWF === 0) break;
+      locSumB += t * locHist[t];
+      const mB = locSumB / locWB;
+      const mF = (locSumAll - locSumB) / locWF;
+      const between = locWB * locWF * (mB - mF) * (mB - mF);
+      if (between > locVarMax) {
+        locVarMax = between;
+        locThresh = t;
+      }
+    }
+
     const midX = cx1 + (cw >> 1);
     const midY = cy1 + (ch >> 1);
     let inkSum = 0;
@@ -494,7 +526,7 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
       const rowOff = y * w;
       for (let x = cx1; x <= cx2; x++) {
         const idx = rowOff + x;
-        const v = bw[idx];
+        const v = gray[idx] <= locThresh ? 1 : 0;
         inkSum += v;
         satSum += sat[idx];
         if (y < midY) {
@@ -515,17 +547,18 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
           }
         }
         if (x < cx2) {
-          hxDiff += v !== bw[idx + 1] ? 1 : 0;
+          const vR = gray[idx + 1] <= locThresh ? 1 : 0;
+          hxDiff += v !== vR ? 1 : 0;
           hxCnt++;
         }
         if (y < cy2) {
-          vyDiff += v !== bw[idx + w] ? 1 : 0;
+          const vD = gray[idx + w] <= locThresh ? 1 : 0;
+          vyDiff += v !== vD ? 1 : 0;
           vyCnt++;
         }
       }
     }
 
-    const totalPx = cw * ch;
     const ink = inkSum / totalPx;
     if (ink < 0.20 || ink > 0.82) continue;
     const qMin = Math.min(q0 / Math.max(1, c0), q1 / Math.max(1, c1), q2 / Math.max(1, c2), q3 / Math.max(1, c3));
