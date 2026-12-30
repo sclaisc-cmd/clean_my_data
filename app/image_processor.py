@@ -478,15 +478,21 @@ def analyze_image(
     image_bytes: bytes,
     categories: set[str] | None = None,
     custom_keywords: list[str] | None = None,
+    custom_rules: list[dict | object] | None = None,
+    case_sensitive: bool = False,
+    manual_only: bool = False,
 ) -> ImageAnalyzeResponse:
     """Analyze an image in memory (OCR + text PII + face + QR/barcode) and store session in RAM."""
     pil_img = load_clean_rgb_image(image_bytes)
     img_w, img_h = pil_img.size
     session_id = SESSION_STORE.put_image(pil_img)
 
-    enabled = categories if categories is not None else {
-        c_id for c_id, meta in CATEGORY_LOOKUP.items() if "image" in meta["applies_to"]
-    }
+    if manual_only:
+        enabled = {PIICategory.CUSTOM.value}
+    else:
+        enabled = categories if categories is not None else {
+            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "image" in meta["applies_to"]
+        }
 
     img_rgb = np.array(pil_img)
     img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
@@ -498,11 +504,14 @@ def analyze_image(
         img_h=img_h,
         categories=enabled,
         custom_keywords=custom_keywords,
+        custom_rules=custom_rules,
+        case_sensitive=case_sensitive,
+        manual_only=manual_only,
     )
 
-    if PIICategory.FACE.value in enabled:
+    if not manual_only and PIICategory.FACE.value in enabled:
         detections.extend(_VISUAL.detect_faces(img_bgr))
-    if PIICategory.BARCODE_QR.value in enabled:
+    if not manual_only and PIICategory.BARCODE_QR.value in enabled:
         detections.extend(_VISUAL.detect_barcodes_and_qr(img_bgr))
 
     detections = deduplicate_boxes(detections)

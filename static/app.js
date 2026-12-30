@@ -19,9 +19,12 @@
       batch_rules_placeholder: "每行一條，支援：\n王小明 => 客戶A\nABC公司 -> [公司_1]\n專案代號\n或匯入 CSV（關鍵字,代號）",
       opt_manual_only: "僅手動關鍵字（停用自動個資偵測）",
       opt_case_sensitive: "區分大小寫",
-      batch_files_title: "2. 選擇多個文字檔或 PDF 批次去敏",
+      batch_files_title: "2. 選擇多個文字、圖片或 PDF 批次去敏",
       btn_batch_run: "開始批次去敏",
-      batch_files_hint: "拖放或選擇多個檔案（.txt / .md / .csv / .log / .json / .pdf，上限 20 檔）",
+      batch_files_hint: "拖放或選擇多個檔案（文字 / 圖片 / PDF，上限 20 檔）",
+      opt_batch_img_fmt: "圖片匯出格式：",
+      fmt_auto: "自動（照片→JPG／截圖→PNG）",
+      style_risk_hint: "提醒：馬賽克／模糊可能被 AI 反推還原；高敏感資料建議改用「實心色塊」。",
       btn_choose_batch_files: "選擇多個檔案",
       batch_results_title: "處理結果",
       btn_download_zip: "打包下載 ZIP",
@@ -146,9 +149,12 @@
       batch_rules_placeholder: "One rule per line:\nAlice => ClientA\nAcme Corp -> [COMPANY_1]\nProjectCodename\nOr import CSV (keyword,replacement)",
       opt_manual_only: "Manual keywords only (disable auto PII)",
       opt_case_sensitive: "Case sensitive",
-      batch_files_title: "2. Select Multiple Text or PDF Files",
+      batch_files_title: "2. Select Multiple Text, Image, or PDF Files",
       btn_batch_run: "Run Batch Redact",
-      batch_files_hint: "Drop or choose files (.txt / .md / .csv / .log / .json / .pdf, max 20)",
+      batch_files_hint: "Drop or choose files (Text / Image / PDF, max 20)",
+      opt_batch_img_fmt: "Image Format: ",
+      fmt_auto: "Auto (Photo→JPG / Screenshot→PNG)",
+      style_risk_hint: "Note: Mosaic/blur may be reversible by AI. Use Solid fill for highly sensitive data.",
       btn_choose_batch_files: "Choose Files",
       batch_results_title: "Results",
       btn_download_zip: "Download ZIP",
@@ -1015,6 +1021,19 @@
       $("text-redacted").value = data.redacted_text;
       state.textMappings = data.mappings || [];
       renderTextMappings();
+
+      const banner = $("text-audit-banner");
+      if (banner && data.audit) {
+        banner.classList.remove("hidden", "ok", "warning");
+        if (data.audit.residual_pii_count > 0) {
+          banner.classList.add("warning");
+          const samples = (data.audit.residual_samples || []).join("、");
+          banner.textContent = `⚠ 二次掃描發現 ${data.audit.residual_pii_count} 處疑似殘留敏感資訊${samples ? `（範例：${samples}）` : ""}，請人工複核後再貼給 AI。`;
+        } else {
+          banner.classList.add("ok");
+          banner.textContent = "✓ 安全稽核通過：二次掃描未發現殘留敏感資訊。";
+        }
+      }
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -1153,6 +1172,8 @@
         $("style-opt-solid").classList.toggle("hidden", state.style !== "solid");
         $("style-opt-mosaic").classList.toggle("hidden", state.style !== "mosaic");
         $("style-opt-blur").classList.toggle("hidden", state.style !== "blur");
+        const riskHint = $("style-risk-hint");
+        if (riskHint) riskHint.classList.toggle("hidden", state.style === "solid");
         renderCanvas();
       });
     });
@@ -1602,7 +1623,7 @@
       const rules = parseBatchRulesLocal(rulesInput.value, chkCaseSensitive.checked);
       const fd = new FormData();
       batchState.files.forEach((f) => fd.append("files", f));
-      fd.append("categories", JSON.stringify([...state.selectedCategories]));
+      fd.append("categories", JSON.stringify([...state.enabledCategories]));
       fd.append("custom_rules", JSON.stringify(rules));
       fd.append("case_sensitive", String(chkCaseSensitive.checked));
       fd.append("manual_only", String(chkManualOnly.checked));
@@ -1611,6 +1632,9 @@
       fd.append("color", state.color);
       fd.append("blur_strength", String(state.blurStrength));
       fd.append("mosaic_size", String(state.mosaicSize));
+
+      const imgFmtSelect = $("batch-image-format");
+      if (imgFmtSelect) fd.append("image_output_format", imgFmtSelect.value || "auto");
 
       showLoading("正在批次去敏檔案...");
       try {
@@ -1629,17 +1653,52 @@
         resultsSummary.textContent = `完成 ${okCount} / ${data.files.length} 檔，共 ${data.total_hits} 處`;
         btnZip.disabled = okCount === 0;
 
+        const batchBanner = $("batch-audit-banner");
+        const sum = data.audit_summary || {};
+        if (batchBanner) {
+          const parts = [];
+          if (sum.exif_checked > 0) parts.push(`EXIF 已清除 ${sum.exif_clean}/${sum.exif_checked}`);
+          if (sum.pdf_checked > 0) parts.push(`PDF 零文字層 ${sum.pdf_clean}/${sum.pdf_checked}`);
+          if (sum.residual_text_total > 0) parts.push(`疑似殘留敏感字 ${sum.residual_text_total} 處`);
+          if (sum.style === "mosaic" || sum.style === "blur") parts.push("馬賽克／模糊可能被 AI 反推");
+          batchBanner.classList.remove("hidden", "ok", "warning");
+          if (sum.warnings_total > 0) {
+            batchBanner.classList.add("warning");
+            batchBanner.textContent = `⚠ 安全稽核提醒：${parts.join(" · ") || `${sum.warnings_total} 項警示`}`;
+          } else {
+            batchBanner.classList.add("ok");
+            batchBanner.textContent = `✓ 安全稽核通過${parts.length ? `：${parts.join(" · ")}` : ""}`;
+          }
+        }
+
         data.files.forEach((item) => {
           const row = document.createElement("div");
           row.className = item.error ? "batch-result-row error" : "batch-result-row";
           const left = document.createElement("div");
           const title = document.createElement("div");
           title.textContent = item.error ? item.filename : item.redacted_filename;
+          if (!item.error && item.audit) {
+            const badge = document.createElement("span");
+            const hasWarn = item.audit.warnings && item.audit.warnings.length > 0;
+            badge.className = hasWarn ? "audit-badge warning" : "audit-badge ok";
+            if (item.kind === "image") {
+              badge.textContent = item.audit.exif_stripped ? (hasWarn ? "⚠ 樣式" : "✓ EXIF=0") : "⚠ EXIF";
+            } else if (item.kind === "pdf") {
+              badge.textContent = (item.audit.residual_text_chars === 0 && item.audit.metadata_cleared)
+                ? (hasWarn ? "⚠ 樣式" : "✓ 零文字層")
+                : "⚠ 檢查";
+            } else {
+              badge.textContent = item.audit.residual_pii_count > 0 ? `⚠ 殘留${item.audit.residual_pii_count}` : "✓ 無殘留";
+            }
+            if (hasWarn) badge.title = item.audit.warnings.join("\n");
+            title.appendChild(badge);
+          }
           const meta = document.createElement("div");
           meta.className = "batch-result-meta";
+          const kindLabel = item.kind === "pdf" ? "PDF（光柵化）" : (item.kind === "image" ? "圖片（無 EXIF）" : "文字");
           meta.textContent = item.error
             ? `失敗：${item.error}`
-            : `${item.kind === "pdf" ? "PDF（光柵化）" : "文字"} · 遮蔽 ${item.hit_count} 處 · ${(item.size_bytes / 1024).toFixed(1)} KB`;
+            : `${kindLabel} · 遮蔽 ${item.hit_count} 處 · ${(item.size_bytes / 1024).toFixed(1)} KB`;
           left.append(title, meta);
           row.appendChild(left);
           if (!item.error) {

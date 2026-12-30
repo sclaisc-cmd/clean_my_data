@@ -173,3 +173,50 @@ Secret：[SEC]
     )
     assert swapped == "B and A"
 
+
+def test_hk_tw_enhanced_patterns_and_text_audit():
+    from app.pii_detector import is_valid_iban
+
+    assert is_valid_iban("GB82WEST12345698765432") is True
+    assert is_valid_iban("GB00WEST12345698765432") is False
+
+    sample = (
+        "香港聯絡：9123 4567，公司：香港科技發展有限公司 與 Acme Global Holdings Ltd.，本公司不應誤抓。\n"
+        "商業登記證：12345678-000，健保卡號：0001 2345 6789。\n"
+        "FPS ID: 91234567，SWIFT: HSBCHKHHHKH，IBAN: GB82WEST12345698765432。\n"
+        "日期 2026-12-30 不應誤判成電話。"
+    )
+    spans = detector.detect_text(sample)
+    by_cat: dict[str, list[str]] = {}
+    for s in spans:
+        by_cat.setdefault(s.category, []).append(s.text)
+
+    assert "9123 4567" in by_cat.get(PIICategory.PHONE.value, [])
+    assert "2026-12-30" not in by_cat.get(PIICategory.PHONE.value, [])
+
+    orgs = by_cat.get(PIICategory.ORG.value, [])
+    assert any("香港科技發展有限公司" in o for o in orgs)
+    assert any("Acme Global Holdings Ltd." in o for o in orgs)
+    assert "本公司" not in orgs
+
+    ids = by_cat.get(PIICategory.ID_NUMBER.value, [])
+    assert "12345678-000" in ids
+    assert "0001 2345 6789" in ids
+
+    fin = by_cat.get(PIICategory.FINANCIAL.value, [])
+    assert "91234567" in fin
+    assert "HSBCHKHHHKH" in fin
+    assert "GB82WEST12345698765432" in fin
+
+    # Secondary audit: clean redacted output passes
+    redacted, mappings = detector.redact_text(sample)
+    clean_audit = detector.audit_redacted_text(redacted, mappings=mappings)
+    assert clean_audit["passed"] is True
+    assert clean_audit["residual_pii_count"] == 0
+
+    # Secondary audit: unredacted phone triggers warning with masked sample
+    dirty_audit = detector.audit_redacted_text("遺漏電話 9123 4567", mappings=mappings)
+    assert dirty_audit["passed"] is False
+    assert dirty_audit["residual_pii_count"] == 1
+    assert dirty_audit["residual_samples"] and "9123 4567" not in dirty_audit["residual_samples"][0]
+
