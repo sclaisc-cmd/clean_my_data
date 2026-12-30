@@ -273,3 +273,31 @@ def test_visual_detector_multiple_barcodes_and_qr():
     joined = " | ".join(texts)
     for expected in ["https://secret.example/u/123", "ACCT-987654", "INV202601", "ID:A1234567", "ROTATED-99"]:
         assert expected in joined, (expected, texts)
+
+def test_visual_detector_dense_small_datamatrix_fallback():
+    import cv2
+    import numpy as np
+
+    from app.visual_detector import VisualDetector
+
+    canvas = np.full((520, 600, 3), 255, dtype=np.uint8)
+    # 1. Synthetic tiny dense 44x44 monochrome 2D code (simulating undecodable BOC DataMatrix)
+    rng = np.random.default_rng(42)
+    patch = (rng.integers(0, 2, size=(44, 44)) * 255).astype(np.uint8)
+    patch[:, 0] = 0
+    patch[-1, :] = 0
+    canvas[285:329, 360:404] = np.stack([patch] * 3, axis=-1)
+
+    # 2. Colorful blue logo square (should NOT trigger)
+    logo = np.full((50, 50, 3), (220, 150, 20), dtype=np.uint8)
+    logo[::2, ::2] = (255, 255, 255)
+    canvas[40:90, 320:370] = logo
+
+    # 3. Ordinary text line (should NOT trigger)
+    cv2.putText(canvas, "Statement 2022/02/28", (120, 180), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 2)
+
+    det = VisualDetector()
+    boxes = det.detect_barcodes_and_qr(canvas)
+    assert len(boxes) == 1, [(b.text, b.bbox) for b in boxes]
+    bx1, by1, bx2, by2 = boxes[0].bbox
+    assert bx1 <= 362 and by1 <= 287 and bx2 >= 402 and by2 >= 327, boxes[0].bbox
