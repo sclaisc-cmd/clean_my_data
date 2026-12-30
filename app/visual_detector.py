@@ -300,6 +300,11 @@ class VisualDetector:
                 except Exception:
                     pass
 
+        # 4. Visual fallback for tiny/dense/low-res 2D codes (e.g. bank statement DataMatrix / dense QR)
+        #    that cannot be decoded at screenshot/150-DPI resolution.
+        for box in self._detect_dense_2d_code_blobs(image_bgr):
+            candidates.append((box, "2D 條碼 / DataMatrix"))
+
         # Deduplicate overlapping codes
         kept: list[tuple[list[int], str]] = []
         for box, txt in candidates:
@@ -320,3 +325,83 @@ class VisualDetector:
             )
             for box, txt in kept
         ]
+
+    @staticmethod
+    def _detect_dense_2d_code_blobs(image_bgr: np.ndarray) -> list[list[int]]:
+        """Detect isolated monochrome high-frequency square 2D code blobs (e.g. tiny DataMatrix / QR)."""
+        if image_bgr is None or image_bgr.size == 0:
+            return []
+        h, w = image_bgr.shape[:2]
+        gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+        hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+
+        # Adaptive-friendly binarization via Otsu on grayscale
+        _, bw = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+        ksize = max(3, min(9, int(round(max(h, w) / 140.0))))
+        if ksize % 2 == 0:
+            ksize += 1
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (ksize, ksize))
+        closed = cv2.morphologyEx(bw, cv2.MORPH_CLOSE, kernel)
+
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        min_side = max(24, int(min(h, w) * 0.03))
+        max_side = max(min_side + 1, int(min(h, w) * 0.35))
+
+        found: list[list[int]] = []
+        for cnt in contours:
+            x, y, bw_w, bw_h = cv2.boundingRect(cnt)
+            if bw_w < min_side or bw_h < min_side or bw_w > max_side or bw_h > max_side:
+                continue
+            ar = bw_w / float(bw_h)
+            if not (0.78 <= ar <= 1.28):
+                continue
+
+            rect_fill = cv2.contourArea(cnt) / float(bw_w * bw_h)
+            if rect_fill < 0.78:
+                continue
+
+            roi_bw = (bw[y : y + bw_h, x : x + bw_w] > 0).astype(np.int8)
+            ink = float(roi_bw.mean())
+            if not (0.26 <= ink <= 0.78):
+                continue
+
+            # All 4 quadrants must be densely populated
+            mh, mw = bw_h // 2, bw_w // 2
+            if mh < 6 or mw < 6:
+                continue
+            q_min = min(
+                float(roi_bw[:mh, :mw].mean()),
+                float(roi_bw[:mh, mw:].mean()),
+                float(roi_bw[mh:, :mw].mean()),
+                float(roi_bw[mh:, mw:].mean()),
+            )
+            if q_min < 0.22:
+                continue
+
+            # Reject colorful logos / red or blue stamps
+            roi_sat = hsv[y : y + bw_h, x : x + bw_w, 1]
+            if float(roi_sat.mean()) > 35.0:
+                continue
+
+            # High-frequency checkerboard transitions in BOTH X and Y
+            hx = float(np.abs(np.diff(roi_bw, axis=1)).mean())
+            vy = float(np.abs(np.diff(roi_bw, axis=0)).mean())
+            # When zoomed/high-DPI, module width is larger so transition density is slightly lower
+            if hx < 0.20 or vy < 0.20:
+                continue
+
+            # Quiet zone check: narrow outer ring should be relatively light (avoid dark photos)
+            ring = max(3, int(round(min(bw_w, bw_h) * 0.1)))
+            rx1, ry1 = max(0, x - ring), max(0, y - ring)
+            rx2, ry2 = min(w, x + bw_w + ring), min(h, y + bw_h + ring)
+            outer = gray[ry1:ry2, rx1:rx2]
+            if outer.size > bw_w * bw_h:
+                mask = np.ones(outer.shape, dtype=bool)
+                mask[y - ry1 : y - ry1 + bw_h, x - rx1 : x - rx1 + bw_w] = False
+                if float(outer[mask].mean()) < 185.0:
+                    continue
+
+            pad = max(6, int(round(min(bw_w, bw_h) * 0.08)))
+            found.append(_clamp_box(x - pad, y - pad, x + bw_w + pad, y + bw_h + pad, w, h))
+
+        return found
