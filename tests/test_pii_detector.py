@@ -242,3 +242,45 @@ def test_multiline_hk_tw_address_and_districts():
 
     # No false positive on ordinary prose mentioning a city or court
     assert not [s for s in detector.detect_text("I visited Taipei yesterday and the court ruled today.") if s.category == PIICategory.ADDRESS.value]
+
+def test_hk_tw_bank_account_patterns():
+    samples = [
+        # HK standalone structured (no context label)
+        "012-345-1-234567-8",       # BOCHK (3-3-1-6-1)
+        "588-123456-833",           # HSBC / Hang Seng (3-6-3)
+        "562-1-234567-8",           # Standard Chartered (3-1-6-1)
+        "015-12-345678-9",          # BEA / other (3-2-6-1)
+        "1-2345678901-2",           # DBS HK (1-10-1)
+        "388-123-4-56789012",       # livi bank (3-3-1-8)
+        "389-12345678901",          # Mox Bank (3-11)
+        "888123456-789",            # ZA Bank (9-3)
+        "901-12345-67",             # Firstrade (3-5-2)
+        "U1234567",                 # IBKR live
+        "DU1234567",                # IBKR paper
+        # TW standalone structured
+        "0001234-0567890",          # Chunghwa Post 7-7
+        "000123-4 056789-0",        # Chunghwa Post 6-1 6-1
+        "822-123456789012",         # CTBC 822 + 12 digits
+        "013-001501234567",         # Cathay United 013 + 12 digits
+        "700-00012340567890",       # Post 700 + 14 digits
+    ]
+    for acct in samples:
+        found = [s.text for s in detector.detect_text(f"備註 {acct} 完") if s.category == PIICategory.FINANCIAL.value]
+        assert acct in found, (acct, found)
+
+    # HK/TW statement & brokerage context labels
+    for line, expected in [
+        ("「自在理財」客戶號碼 01234512345678", "01234512345678"),
+        ("Savings A/C: 588 123456 833", "588 123456 833"),
+        ("戶口號碼：004123456789", "004123456789"),
+        ("存簿帳號：00012340567890", "00012340567890"),
+        ("牛牛號：12345678", "12345678"),
+        ("Moomoo ID: 123456", "123456"),
+        ("富途賬號 87654321", "87654321"),
+    ]:
+        found = [s.text for s in detector.detect_text(line) if s.category == PIICategory.FINANCIAL.value]
+        assert expected in found, (line, found)
+
+    # No false positives on dates or HK phones
+    for benign in ["日期 2026-12-30", "Tel: 852-9123-4567", "Code 123-4567"]:
+        assert not [s for s in detector.detect_text(benign) if s.category == PIICategory.FINANCIAL.value], benign

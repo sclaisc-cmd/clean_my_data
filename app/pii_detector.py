@@ -460,7 +460,51 @@ _RE_SALUTATION = re.compile(
 
 _RE_CARD_CANDIDATE = re.compile(r"(?<![0-9A-Za-z])((?:\d{4}[-\s]?){3}\d{1,7}|\d{13,19})(?![0-9A-Za-z])")
 _RE_BANK_CONTEXT = re.compile(
-    r"(?:銀行帳號|匯款帳號|轉帳帳號|帳戶號碼?|帳號|戶號|Account\s*(?:No\.?|Number)?)\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
+    r"(?:銀行帳號|匯款帳號|轉帳帳號|轉帳代號|存簿帳號|帳戶號碼?|帳號|戶號|"
+    r"戶口(?:號碼)?|儲蓄(?:戶口)?|支票戶口|綜合理財(?:戶口)?|客戶號碼|局號|"
+    r"A/C(?:\s*No\.?)?|(?:Savings?|Current)\s*(?:Account|A/C)|"
+    r"Customer\s*(?:No\.?|Number|ID)|Account\s*(?:No\.?|Number)?)"
+    r"\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
+    re.IGNORECASE,
+)
+# Standalone structural HK & TW bank account numbers (no context keyword required):
+# - HK BOCHK:           012-xxx-x-xxxxxx-x   (3-3-1-6-1, 14 digits)
+# - HK HSBC/Hang Seng:  588-xxxxxx-xxx       (3-6-3, 12 digits)
+# - HK Std Chartered:   562-x-xxxxxx-x       (3-1-6-1, 11 digits)
+# - HK BEA/other:       015-xx-xxxxxx-x      (3-2-5/6-1, 11-12 digits)
+# - HK DBS:             x-xxxxxxxxxx-x       (1-10-1, 12 digits)
+# - HK livi bank:       xxx-xxx-x-xxxxxxxx   (3-3-1-8, 15 digits)
+# - HK Mox Bank:        xxx-xxxxxxxxxxx      (3-11, 14 digits)
+# - HK ZA Bank:         xxxxxxxxx-xxx        (9-3, 12 digits)
+# - Firstrade:          xxx-xxxxx-xx         (3-5-2, 10 digits)
+# - TW Chunghwa Post:   xxxxxxx-xxxxxxx      (7-7, 14 digits) or xxxxxx-x xxxxxx-x
+# - TW bank code+acct:  (004|...|700|822)-xxxxxxxxxx.. (3-digit TW bank code + 10-14 digits)
+_TW_BANK_CODES = (
+    "004|005|006|007|008|009|011|012|013|016|017|021|048|050|052|053|081|103|"
+    "700|803|805|806|807|808|809|810|812|816|822"
+)
+_RE_HK_TW_BANK_STRUCTURED = re.compile(
+    rf"(?<![0-9A-Za-z\-])("
+    rf"\d{{3}}-\d{{3}}-\d-\d{{8}}|"
+    rf"\d{{3}}-\d{{3}}-\d-\d{{6}}-\d|"
+    rf"\d{{3}}-\d{{6}}-\d{{3}}|"
+    rf"\d{{3}}-\d-\d{{6}}-\d|"
+    rf"\d{{3}}-\d{{2}}-\d{{5,6}}-\d|"
+    rf"\d{{3}}-\d{{5}}-\d{{2}}|"
+    rf"\d-\d{{10}}-\d|"
+    rf"\d{{3}}-\d{{11}}|"
+    rf"\d{{9}}-\d{{3}}|"
+    rf"\d{{7}}-\d{{7}}|"
+    rf"\d{{6}}-\d[ \t]+\d{{6}}-\d|"
+    rf"(?:{_TW_BANK_CODES})-\d{{10,14}}"
+    rf")(?![0-9A-Za-z\-])"
+)
+_RE_IBKR_ACCOUNT = re.compile(r"(?<![A-Za-z0-9])(U\d{7,8}|DU\d{6,8})(?![A-Za-z0-9])")
+_RE_BROKER_CONTEXT = re.compile(
+    r"(?:牛牛號|Moomoo\s*ID|富途(?:賬號|帳號|帳戶號碼?)|"
+    r"證券(?:賬號|帳號|帳戶號碼?|戶口)|交易(?:賬號|帳號|帳戶)|"
+    r"Broker(?:age)?\s*(?:Account|ID|No\.?))"
+    r"\s*[:：#]?\s*(\d[\d\-\s]{4,18}\d)",
     re.IGNORECASE,
 )
 _RE_TAX_ID_CONTEXT = re.compile(
@@ -861,6 +905,44 @@ class PIIDetector:
                 val = m.group(1).strip()
                 digits_only = re.sub(r"\D", "", val)
                 if 8 <= len(digits_only) <= 20:
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.start(1) + len(val),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.92,
+                            source="context",
+                        )
+                    )
+            for m in _RE_HK_TW_BANK_STRUCTURED.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.93,
+                        source="regex",
+                    )
+                )
+            for m in _RE_IBKR_ACCOUNT.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.94,
+                        source="regex",
+                    )
+                )
+            for m in _RE_BROKER_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                digits_only = re.sub(r"\D", "", val)
+                if 6 <= len(digits_only) <= 20:
                     spans.append(
                         TextSpan(
                             start=m.start(1),
