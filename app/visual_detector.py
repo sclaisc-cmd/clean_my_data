@@ -360,9 +360,13 @@ class VisualDetector:
             if rect_fill < 0.78:
                 continue
 
-            roi_bw = (bw[y : y + bw_h, x : x + bw_w] > 0).astype(np.int8)
+            # Re-threshold candidate ROI locally so light-gray boxes elsewhere on the
+            # page cannot shift global Otsu and collapse dense QR modules into solid black.
+            roi_gray = gray[y : y + bw_h, x : x + bw_w]
+            _, roi_loc_bw = cv2.threshold(roi_gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+            roi_bw = (roi_loc_bw > 0).astype(np.int8)
             ink = float(roi_bw.mean())
-            if not (0.26 <= ink <= 0.78):
+            if not (0.20 <= ink <= 0.82):
                 continue
 
             # All 4 quadrants must be densely populated
