@@ -1,4 +1,5 @@
 /** Client-side PDF PII redaction (pdf.js render + text layer PII detection + pdf-lib rasterized export). */
+import { styleRiskWarning } from "./audit.js";
 import { detectText, looksLikeAddressContinuation } from "./detector.js";
 import { clampBox, redactBuffer } from "./pixels.js";
 import { detectVisualPii } from "./visual.js";
@@ -532,6 +533,19 @@ export function initPdfEditor(showToast, getDetectOptions) {
     pdfEmpty.classList.remove("hidden");
   });
 
+  const pdfStyleWarnEl = document.getElementById("pdf-style-warn");
+  function updateStyleWarning() {
+    if (!pdfStyleWarnEl) return;
+    const uiLang = getDetectOptions?.().uiLang === "en" ? "en" : "zh";
+    const msg = styleRiskWarning(styleOpts.style, uiLang);
+    if (msg) {
+      pdfStyleWarnEl.textContent = `⚠ ${msg}`;
+      pdfStyleWarnEl.classList.remove("hidden");
+    } else {
+      pdfStyleWarnEl.classList.add("hidden");
+    }
+  }
+
   styleBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       styleBtns.forEach((b) => b.classList.remove("active"));
@@ -540,6 +554,7 @@ export function initPdfEditor(showToast, getDetectOptions) {
       optSolid.classList.toggle("hidden", styleOpts.style !== "solid");
       optMosaic.classList.toggle("hidden", styleOpts.style !== "mosaic");
       optBlur.classList.toggle("hidden", styleOpts.style !== "blur");
+      updateStyleWarning();
       if (previewMode) render();
     });
   });
@@ -597,4 +612,10 @@ export function initPdfEditor(showToast, getDetectOptions) {
       showToast(`PDF 匯出失敗：${err?.message || err}`, "err");
     }
   });
+
+  return {
+    refreshLanguage() {
+      updateStyleWarning();
+    },
+  };
 }

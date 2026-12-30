@@ -1,6 +1,8 @@
 /** Main entry point for Clean My Data iPhone-first offline PWA (Phase 1). */
+import { auditRedactedText } from "./audit.js";
 import { CATEGORIES } from "./categories.js";
 import { redactText, restoreText } from "./detector.js";
+import { applyUiLanguage, t } from "./i18n.js";
 import { initImageEditor } from "./image_editor.js";
 import { initBatchEditor } from "./batch_editor.js";
 import { parseKeywordRules } from "./keyword_rules.js";
@@ -96,6 +98,9 @@ const langBtns = [...document.querySelectorAll("[data-lang]")];
 
 const selectedCategories = new Set(CATEGORIES.map((c) => c.id));
 const excludedOriginals = new Set();
+const textAuditBanner = document.getElementById("text-audit-banner");
+const uiLangBtns = [...document.querySelectorAll("[data-ui-lang]")];
+let uiLang = "zh";
 let lang = "zh";
 let activeMappings = [];
 
@@ -106,7 +111,7 @@ function renderCategoryChips() {
     btn.type = "button";
     const on = selectedCategories.has(cat.id);
     btn.className = on ? "chip on" : "chip";
-    btn.textContent = cat.label;
+    btn.textContent = uiLang === "en" ? cat.labelEn : cat.label;
     btn.setAttribute("aria-pressed", String(on));
     if (on) btn.style.background = cat.color;
     btn.addEventListener("click", () => {
@@ -149,7 +154,7 @@ function renderMappings(allMappings, currentMappings) {
 
     const ph = document.createElement("span");
     ph.className = "ph";
-    ph.textContent = skipped ? `${item.label} (略過)` : item.placeholder;
+    ph.textContent = skipped ? `${item.label} (${uiLang === "en" ? "skipped" : "略過"})` : item.placeholder;
 
     const orig = document.createElement("span");
     orig.className = "orig";
@@ -157,7 +162,7 @@ function renderMappings(allMappings, currentMappings) {
 
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = skipped ? "恢復" : "略過";
+    btn.textContent = skipped ? (uiLang === "en" ? "Restore" : "恢復") : uiLang === "en" ? "Skip" : "略過";
     btn.addEventListener("click", () => {
       const key = item.original.trim();
       if (skipped) excludedOriginals.delete(key);
@@ -173,13 +178,39 @@ function renderMappings(allMappings, currentMappings) {
   for (const m of skippedItems) appendRow(m, true);
 }
 
+function renderTextAudit(res, baseOpts) {
+  if (!textAuditBanner) return;
+  if (!textOutput.value) {
+    textAuditBanner.classList.add("hidden");
+    return;
+  }
+  const audit = auditRedactedText(res.redacted, {
+    ...baseOpts,
+    mappings: res.mappings,
+    uiLang,
+  });
+  if (audit.residualCount > 0) {
+    const samples = audit.residualSamples.length
+      ? uiLang === "en"
+        ? ` (samples: ${audit.residualSamples.join(", ")})`
+        : `（範例：${audit.residualSamples.join("、")}）`
+      : "";
+    textAuditBanner.className = "audit-banner warning";
+    textAuditBanner.textContent = `${t("auditTextWarnPrefix", uiLang)} ${audit.residualCount} ${t("auditTextWarnMid", uiLang)}${samples}${t("auditTextWarnSuffix", uiLang)}`;
+  } else {
+    textAuditBanner.className = "audit-banner ok";
+    textAuditBanner.textContent = t("auditTextOk", uiLang);
+  }
+}
+
 function runRedact(notify = true) {
   const source = textInput.value;
   if (!source.trim()) {
     textOutput.value = "";
     activeMappings = [];
     renderMappings([], []);
-    if (notify) showToast("請先輸入或貼上要處理的文字", "err");
+    if (textAuditBanner) textAuditBanner.classList.add("hidden");
+    if (notify) showToast(uiLang === "en" ? "Please enter or paste text first" : "請先輸入或貼上要處理的文字", "err");
     return;
   }
 
@@ -200,10 +231,19 @@ function runRedact(notify = true) {
   textOutput.value = res.redacted;
   activeMappings = res.mappings;
   renderMappings(full.mappings, res.mappings);
+  renderTextAudit(res, baseOpts);
 
   if (notify) {
-    if (res.mappings.length > 0) showToast(`已替換 ${res.mappings.length} 組敏感資料`, "ok");
-    else showToast("未偵測到敏感資料");
+    if (res.mappings.length > 0) {
+      showToast(
+        uiLang === "en"
+          ? `Redacted ${res.mappings.length} sensitive group(s)`
+          : `已替換 ${res.mappings.length} 組敏感資料`,
+        "ok",
+      );
+    } else {
+      showToast(uiLang === "en" ? "No sensitive data detected" : "未偵測到敏感資料");
+    }
   }
 }
 
@@ -244,7 +284,8 @@ document.getElementById("btn-clear-text").addEventListener("click", () => {
   excludedOriginals.clear();
   activeMappings = [];
   renderMappings([], []);
-  showToast("已清空文字與暫存對照表", "ok");
+  if (textAuditBanner) textAuditBanner.classList.add("hidden");
+  showToast(uiLang === "en" ? "Cleared text and placeholder map" : "已清空文字與暫存對照表", "ok");
 });
 
 document.getElementById("btn-redact").addEventListener("click", () => runRedact(true));
@@ -296,18 +337,34 @@ textCaseSensitive?.addEventListener("change", () => {
 });
 
 // Initialize
+applyUiLanguage(uiLang);
 renderCategoryChips();
-initImageEditor(showToast);
-initPdfEditor(showToast, () => ({
+const imageEditor = initImageEditor(showToast, () => uiLang);
+const pdfEditor = initPdfEditor(showToast, () => ({
   categories: new Set(selectedCategories),
   customRules: parseRules(),
   caseSensitive: Boolean(textCaseSensitive?.checked),
   manualOnly: Boolean(textManualOnly?.checked),
+  uiLang,
 }));
-initBatchEditor(showToast, () => ({
+const batchEditor = initBatchEditor(showToast, () => ({
   categories: new Set(selectedCategories),
   lang,
+  uiLang,
 }));
+
+uiLangBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    uiLang = btn.dataset.uiLang === "en" ? "en" : "zh";
+    uiLangBtns.forEach((b) => b.classList.toggle("active", b === btn));
+    applyUiLanguage(uiLang);
+    renderCategoryChips();
+    if (textInput.value.trim()) runRedact(false);
+    imageEditor?.refreshLanguage?.();
+    pdfEditor?.refreshLanguage?.();
+    batchEditor?.refreshLanguage?.();
+  });
+});
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
