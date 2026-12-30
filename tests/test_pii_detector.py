@@ -220,3 +220,25 @@ def test_hk_tw_enhanced_patterns_and_text_audit():
     assert dirty_audit["residual_pii_count"] == 1
     assert dirty_audit["residual_samples"] and "9123 4567" not in dirty_audit["residual_samples"][0]
 
+
+def test_multiline_hk_tw_address_and_districts():
+    multi = "FLAT 1203 12/F\nTAK WAH HOUSE\nTAK TIN COURT\nLAM TIN KLN"
+    addrs = [s.text for s in detector.detect_text(multi) if s.category == PIICategory.ADDRESS.value]
+    assert addrs, multi
+    joined = " | ".join(addrs)
+    assert "FLAT 1203" in joined
+    assert "HOUSE" in joined
+    assert "COURT" in joined
+    assert "LAM TIN KLN" in joined
+
+    for sample, expected in [
+        ("LAM TIN KLN", "LAM TIN KLN"),
+        ("Room 501, Kwun Tong, Kowloon", "Kwun Tong"),
+        ("Address: XINYI RD, TAIPEI", "TAIPEI"),
+        ("XINYI, TAIPEI", "XINYI, TAIPEI"),
+    ]:
+        found = [s.text for s in detector.detect_text(sample) if s.category == PIICategory.ADDRESS.value]
+        assert any(expected.lower() in f.lower() for f in found), (sample, found)
+
+    # No false positive on ordinary prose mentioning a city or court
+    assert not [s for s in detector.detect_text("I visited Taipei yesterday and the court ruled today.") if s.category == PIICategory.ADDRESS.value]

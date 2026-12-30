@@ -184,4 +184,28 @@ describe("redact / restore", () => {
     ]);
     assert.equal(swapped, "B and A");
   });
+
+  it("detects multi-line HK/TW addresses with HOUSE, COURT, and district+region names", () => {
+    const multi = "FLAT 1203 12/F\nTAK WAH HOUSE\nTAK TIN COURT\nLAM TIN KLN";
+    const addrs = detectText(multi).filter((s) => s.category === "ADDRESS").map((s) => s.text);
+    const joined = addrs.join(" | ");
+    assert.ok(joined.includes("FLAT 1203"), joined);
+    assert.ok(joined.includes("HOUSE"), joined);
+    assert.ok(joined.includes("COURT"), joined);
+    assert.ok(joined.includes("LAM TIN KLN"), joined);
+
+    const standalones = [
+      ["LAM TIN KLN", "LAM TIN KLN"],
+      ["Room 501, Kwun Tong, Kowloon", "Kwun Tong"],
+      ["Address: XINYI RD, TAIPEI", "TAIPEI"],
+      ["XINYI, TAIPEI", "XINYI, TAIPEI"],
+    ];
+    for (const [sample, expected] of standalones) {
+      const found = detectText(sample).filter((s) => s.category === "ADDRESS").map((s) => s.text);
+      assert.ok(found.some((f) => f.toLowerCase().includes(expected.toLowerCase())), `${sample} -> ${JSON.stringify(found)}`);
+    }
+
+    const neg = detectText("I visited Taipei yesterday and the court ruled today.").filter((s) => s.category === "ADDRESS");
+    assert.equal(neg.length, 0);
+  });
 });

@@ -175,15 +175,85 @@ function tokenAlternatives() {
   return parts.join("|");
 }
 
+// Common HK & TW districts / cities (English & Chinese)
+const HK_TW_DISTRICTS_EN = [
+  // Hong Kong Island
+  "CAUSEWAY BAY", "QUARRY BAY", "SAI WAN HO", "SHAU KEI WAN", "SIU SAI WAN",
+  "NORTH POINT", "FORTRESS HILL", "HAPPY VALLEY", "KENNEDY TOWN", "SHEUNG WAN",
+  "SAI YING PUN", "POK FU LAM", "MID-LEVELS", "ABERDEEN", "AP LEI CHAU",
+  "WONG CHUK HANG", "REPULSE BAY", "CHAI WAN", "TAI HANG", "TIN HAU",
+  "ADMIRALTY", "WAN CHAI", "TAI KOO", "THE PEAK", "CENTRAL", "STANLEY", "SHEK O",
+  // Kowloon
+  "TSIM SHA TSUI", "PRINCE EDWARD", "SHAM SHUI PO", "CHEUNG SHA WAN", "LAI CHI KOK",
+  "SHEK KIP MEI", "KOWLOON TONG", "KOWLOON CITY", "KOWLOON BAY", "SAN PO KONG",
+  "WONG TAI SIN", "DIAMOND HILL", "NGAR TAU KOK", "NGAU TAU KOK", "SAU MAU PING",
+  "TSZ WAN SHAN", "TO KWA WAN", "HO MAN TIN", "YAU MA TEI", "LEI YUE MUN",
+  "MONG KOK", "HUNG HOM", "CHOI HUNG", "KWUN TONG", "LAM TIN", "YAU TONG",
+  "MEI FOO", "WHAMPOA", "LOK FU", "KAI TAK", "JORDAN", "TST",
+  // New Territories & Islands
+  "NEW TERRITORIES", "TSEUNG KWAN O", "CLEAR WATER BAY", "DISCOVERY BAY",
+  "TIN SHUI WAI", "MA ON SHAN", "CHEUNG CHAU", "LAMMA ISLAND", "TUNG CHUNG",
+  "LOHAS PARK", "SHEUNG SHUI", "KWAI CHUNG", "KWAI FONG", "KWAI HING",
+  "TSUEN WAN", "TUEN MUN", "YUEN LONG", "SHA TIN", "SHATIN", "TAI WAI",
+  "FO TAN", "TAI PO", "FANLING", "TSING YI", "HANG HAU", "PO LAM",
+  "SAI KUNG", "LANTAU", "TKO",
+  // Taiwan cities / counties / common districts
+  "NEW TAIPEI", "KAOHSIUNG", "TAICHUNG", "TAOYUAN", "HSINCHU", "KEELUNG",
+  "CHANGHUA", "PINGTUNG", "HUALIEN", "TAITUNG", "CHIAYI", "MIAOLI",
+  "NANTOU", "YUNLIN", "TAINAN", "TAIPEI", "YILAN", "PENGHU", "KINMEN", "MATSU",
+  "ZHONGZHENG", "ZHONGSHAN", "XINZHUANG", "SANCHONG", "SONGSHAN", "NANGANG",
+  "WENSHAN", "BANQIAO", "ZHONGHE", "XINDIAN", "TUCHENG", "TAMSUI", "DANSHUI",
+  "ZUOYING", "QIANZHEN", "XINYI", "DA'AN", "DAAN", "NEIHU", "SHILIN",
+  "BEITOU", "WANHUA", "DATONG", "YONGHE", "LUZHOU", "XIZHI", "LINKOU",
+  "ZHONGLI", "XITUN", "BEITUN", "NANTUN", "LINGYA", "SANMIN",
+].sort((a, b) => b.length - a.length);
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const DISTRICTS_EN_ALT = HK_TW_DISTRICTS_EN.map((d) => escapeRe(d).replace(/ /g, "\\s+")).join("|");
+
+const HK_TW_DISTRICTS_ZH = [
+  "香港島", "港島", "九龍塘", "九龍城", "九龍灣", "九龍", "新界",
+  "銅鑼灣", "炮台山", "西灣河", "筲箕灣", "小西灣", "西營盤", "堅尼地城",
+  "香港仔", "鴨脷洲", "黃竹坑", "跑馬地", "中環", "金鐘", "灣仔", "天后",
+  "北角", "鰂魚涌", "太古", "柴灣", "上環", "半山", "赤柱",
+  "尖沙咀", "油麻地", "深水埗", "長沙灣", "荔枝角", "石硤尾", "土瓜灣",
+  "何文田", "新蒲崗", "黃大仙", "鑽石山", "牛頭角", "秀茂坪", "慈雲山",
+  "佐敦", "旺角", "太子", "美孚", "紅磡", "黃埔", "彩虹", "觀塘",
+  "藍田", "油塘", "樂富", "啟德",
+  "馬鞍山", "天水圍", "將軍澳", "愉景灣", "沙田", "大圍", "火炭", "大埔",
+  "粉嶺", "上水", "屯門", "元朗", "荃灣", "葵涌", "葵芳", "葵興",
+  "青衣", "坑口", "寶琳", "康城", "西貢", "東涌",
+  "信義區", "大安區", "中山區", "中正區", "松山區", "內湖區", "士林區",
+  "北投區", "萬華區", "南港區", "文山區", "大同區",
+  "台北", "臺北", "新北", "桃園", "台中", "臺中", "台南", "臺南",
+  "高雄", "基隆", "新竹", "苗栗", "彰化", "南投", "雲林", "嘉義",
+  "屏東", "宜蘭", "花蓮", "台東", "臺東", "澎湖", "金門", "馬祖",
+  "板橋", "中和", "永和", "新莊", "三重", "新店", "土城", "蘆洲",
+  "汐止", "淡水", "林口", "中壢", "西屯", "北屯", "南屯", "左營",
+  "苓雅", "前鎮", "三民",
+].sort((a, b) => b.length - a.length);
+const DISTRICTS_ZH_ALT = HK_TW_DISTRICTS_ZH.map(escapeRe).join("|");
+const REGION_CORE_ALT = R`(?:HONG\s*KONG|H\.K\.|HK|KOWLOON|KLN|NEW\s*TERRITORIES|N\.T\.|NT|MACAU|MACAO|TAIWAN|ROC|TW)`;
+
 const RE_ADDR_TOKEN = new RegExp(
   R`(?<![A-Za-z0-9])(?:${tokenAlternatives()}|G/F|\d{1,3}\s?/\s?F)(?![A-Za-z])\.?`,
   "gd",
 );
-const RE_ADDR_REGION_TAIL =
-  /(?:\s*,?\s*(?:HONG\s*KONG|HK|KOWLOON|KLN|NEW\s*TERRITORIES|N\.T\.|NT|MACAU|MACAO))+/iy;
-const RE_ADDR_NEXT_UNIT = /\s*[A-Za-z0-9][A-Za-z0-9\-/]{0,5}\b/y;
-const RE_ADDR_GAP_OK = /^[A-Za-z0-9 ,./\-&'()#:]*$/;
-const RE_HK_REGION_WORDS = /HONG\s*KONG|KOWLOON|N\.T\.|NEW\s*TERRITORIES|\bHK\b|\bKLN\b/i;
+const RE_ADDR_REGION_TAIL = new RegExp(
+  R`(?:[ \t,\n]+(?:${DISTRICTS_EN_ALT}|${REGION_CORE_ALT}))+(?![A-Za-z])`,
+  "iy",
+);
+const RE_ADDR_NEXT_UNIT = /[ \t]*[A-Za-z0-9][A-Za-z0-9\-/]{0,5}\b/y;
+const RE_ADDR_GAP_OK = /^[A-Za-z0-9 ,./\-&'()#:\n]*$/;
+const RE_BLANK_LINE = /\n[ \t]*\n/;
+const RE_HK_REGION_WORDS = new RegExp(
+  R`(?<![A-Za-z])(?:${DISTRICTS_EN_ALT}|${REGION_CORE_ALT})(?![A-Za-z])|(?:${DISTRICTS_ZH_ALT})`,
+  "i",
+);
+const RE_DISTRICT_REGION_LINE = new RegExp(
+  R`(?<![A-Za-z])(?:${DISTRICTS_EN_ALT})[ \t,]+(?:${REGION_CORE_ALT}|TAIPEI|NEW\s+TAIPEI|TAICHUNG|TAINAN|KAOHSIUNG|TAOYUAN|HSINCHU|KEELUNG)(?![A-Za-z])\.?`,
+  "gi",
+);
 const RE_ADDR_LEAD = /^[\sA-Z0-9\-/&'.]*$/;
 
 function stickyAt(re, text, pos) {
@@ -193,62 +263,77 @@ function stickyAt(re, text, pos) {
 
 /** Find HK/English abbreviated addresses such as 'RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KLN'. */
 export function detectEnAbbrevAddresses(text) {
-  const tokens = [...text.matchAll(RE_ADDR_TOKEN)];
-  if (tokens.length === 0) return [];
-
-  const tokEnd = (m) => m.index + m[0].length;
-  const clusters = [[tokens[0]]];
-  for (let i = 1; i < tokens.length; i++) {
-    const prev = tokens[i - 1];
-    const cur = tokens[i];
-    const gap = text.slice(tokEnd(prev), cur.index);
-    if (gap.length <= 45 && RE_ADDR_GAP_OK.test(gap)) clusters[clusters.length - 1].push(cur);
-    else clusters.push([cur]);
-  }
-
   const results = [];
-  for (const cl of clusters) {
-    const first = cl[0];
-    const last = cl[cl.length - 1];
-    const firstStart = first.index;
+  const tokens = [...text.matchAll(RE_ADDR_TOKEN)];
+  const tokEnd = (m) => m.index + m[0].length;
 
-    const lookBack = text.slice(Math.max(0, firstStart - 30), firstStart);
-    const cut = Math.max(
-      lookBack.lastIndexOf(","),
-      lookBack.lastIndexOf("\n"),
-      lookBack.lastIndexOf(":"),
-      lookBack.lastIndexOf("："),
-      lookBack.lastIndexOf("，"),
-    );
-    let segStart = cut >= 0 ? firstStart - lookBack.length + (cut + 1) : firstStart - lookBack.length;
-    if (!RE_ADDR_LEAD.test(text.slice(segStart, firstStart))) segStart = firstStart;
-    while (segStart < firstStart && /\s/.test(text[segStart])) segStart++;
-
-    let end = tokEnd(last);
-    const lastTok = last[0].replace(/\.$/, "").toUpperCase();
-    if (ADDR_UNIT_TOKENS.has(lastTok)) {
-      const nxt = stickyAt(RE_ADDR_NEXT_UNIT, text, end);
-      if (nxt) end += nxt[0].length;
+  if (tokens.length > 0) {
+    const clusters = [[tokens[0]]];
+    for (let i = 1; i < tokens.length; i++) {
+      const prev = tokens[i - 1];
+      const cur = tokens[i];
+      const gap = text.slice(tokEnd(prev), cur.index);
+      if (gap.length <= 45 && RE_ADDR_GAP_OK.test(gap) && !RE_BLANK_LINE.test(gap)) {
+        clusters[clusters.length - 1].push(cur);
+      } else {
+        clusters.push([cur]);
+      }
     }
-    const tail = stickyAt(RE_ADDR_REGION_TAIL, text, end);
-    if (tail) end += tail[0].length;
-    while (end > segStart && " ,.:;".includes(text[end - 1])) end--;
 
-    const spanText = text.slice(segStart, end);
-    const hasDigit = /\d/.test(spanText);
-    const hasRegion = RE_HK_REGION_WORDS.test(spanText);
-    const n = cl.length;
-    const firstTok = first[0].replace(/\.$/, "");
-    const singleOk = n === 1 && hasDigit && firstTok === firstTok.toUpperCase() && !ADDR_AMBIGUOUS.has(firstTok);
-    const singleStreetOk =
-      n === 1 &&
-      hasDigit &&
-      SINGLE_STREET_TOKENS.has(firstTok.toUpperCase()) &&
-      firstTok === firstTok.toUpperCase() &&
-      spanText.length >= 8;
-    const valid = (n >= 2 && (hasDigit || hasRegion)) || n >= 3 || singleOk || singleStreetOk;
-    if (valid && end - segStart >= 4) results.push([segStart, end]);
+    for (const cl of clusters) {
+      const first = cl[0];
+      const last = cl[cl.length - 1];
+      const firstStart = first.index;
+
+      const lookBack = text.slice(Math.max(0, firstStart - 30), firstStart);
+      const cut = Math.max(
+        lookBack.lastIndexOf(","),
+        lookBack.lastIndexOf("\n"),
+        lookBack.lastIndexOf(":"),
+        lookBack.lastIndexOf("："),
+        lookBack.lastIndexOf("，"),
+      );
+      let segStart = cut >= 0 ? firstStart - lookBack.length + (cut + 1) : firstStart - lookBack.length;
+      if (!RE_ADDR_LEAD.test(text.slice(segStart, firstStart))) segStart = firstStart;
+      while (segStart < firstStart && /\s/.test(text[segStart])) segStart++;
+
+      let end = tokEnd(last);
+      const lastTok = last[0].replace(/\.$/, "").toUpperCase();
+      if (ADDR_UNIT_TOKENS.has(lastTok)) {
+        const nxt = stickyAt(RE_ADDR_NEXT_UNIT, text, end);
+        if (nxt) end += nxt[0].length;
+      }
+      const tail = stickyAt(RE_ADDR_REGION_TAIL, text, end);
+      if (tail) end += tail[0].length;
+      while (end > segStart && " ,.:;\n\r\t".includes(text[end - 1])) end--;
+
+      const spanText = text.slice(segStart, end);
+      const hasDigit = /\d/.test(spanText);
+      const hasRegion = RE_HK_REGION_WORDS.test(spanText);
+      const n = cl.length;
+      const firstTok = first[0].replace(/\.$/, "");
+      const singleOk = n === 1 && hasDigit && firstTok === firstTok.toUpperCase() && !ADDR_AMBIGUOUS.has(firstTok);
+      const singleStreetOk =
+        n === 1 &&
+        hasDigit &&
+        SINGLE_STREET_TOKENS.has(firstTok.toUpperCase()) &&
+        firstTok === firstTok.toUpperCase() &&
+        spanText.length >= 8;
+      const singleRegionOk = n === 1 && hasRegion && firstTok === firstTok.toUpperCase() && spanText.length >= 10;
+      const valid = (n >= 2 && (hasDigit || hasRegion)) || n >= 3 || singleOk || singleStreetOk || singleRegionOk;
+      if (valid && end - segStart >= 4) results.push([segStart, end]);
+    }
   }
+
+  for (const m of text.matchAll(RE_DISTRICT_REGION_LINE)) {
+    let s = m.index;
+    let e = m.index + m[0].length;
+    while (e > s && " ,.:;\t".includes(text[e - 1])) e--;
+    if (e - s >= 6 && !results.some(([rs, re_]) => s >= rs && e <= re_)) {
+      results.push([s, e]);
+    }
+  }
+
   return results;
 }
 
