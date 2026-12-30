@@ -460,8 +460,36 @@ _RE_SALUTATION = re.compile(
 
 _RE_CARD_CANDIDATE = re.compile(r"(?<![0-9A-Za-z])((?:\d{4}[-\s]?){3}\d{1,7}|\d{13,19})(?![0-9A-Za-z])")
 _RE_BANK_CONTEXT = re.compile(
-    r"(?:銀行帳號|匯款帳號|轉帳帳號|帳戶號碼?|帳號|戶號|Account\s*(?:No\.?|Number)?)\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
+    r"(?:銀行帳號|匯款帳號|轉帳帳號|轉帳代號|存簿帳號|帳戶號碼?|帳號|戶號|"
+    r"戶口(?:號碼)?|儲蓄(?:戶口)?|支票戶口|綜合理財(?:戶口)?|客戶號碼|局號|"
+    r"A/C(?:\s*No\.?)?|(?:Savings?|Current)\s*(?:Account|A/C)|"
+    r"Customer\s*(?:No\.?|Number|ID)|Account\s*(?:No\.?|Number)?)"
+    r"\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
     re.IGNORECASE,
+)
+# Standalone structural HK & TW bank account numbers (no context keyword required):
+# - HK BOCHK:           012-xxx-x-xxxxxx-x   (3-3-1-6-1, 14 digits)
+# - HK HSBC/Hang Seng:  588-xxxxxx-xxx       (3-6-3, 12 digits)
+# - HK Std Chartered:   562-x-xxxxxx-x       (3-1-6-1, 11 digits)
+# - HK BEA/other:       015-xx-xxxxxx-x      (3-2-5/6-1, 11-12 digits)
+# - HK DBS:             x-xxxxxxxxxx-x       (1-10-1, 12 digits)
+# - TW Chunghwa Post:   xxxxxxx-xxxxxxx      (7-7, 14 digits) or xxxxxx-x xxxxxx-x
+# - TW bank code+acct:  (004|...|700|822)-xxxxxxxxxx.. (3-digit TW bank code + 10-14 digits)
+_TW_BANK_CODES = (
+    "004|005|006|007|008|009|011|012|013|016|017|021|048|050|052|053|081|103|"
+    "700|803|805|806|807|808|809|810|812|816|822"
+)
+_RE_HK_TW_BANK_STRUCTURED = re.compile(
+    rf"(?<![0-9A-Za-z\-])("
+    rf"\d{{3}}-\d{{3}}-\d-\d{{6}}-\d|"
+    rf"\d{{3}}-\d{{6}}-\d{{3}}|"
+    rf"\d{{3}}-\d-\d{{6}}-\d|"
+    rf"\d{{3}}-\d{{2}}-\d{{5,6}}-\d|"
+    rf"\d-\d{{10}}-\d|"
+    rf"\d{{7}}-\d{{7}}|"
+    rf"\d{{6}}-\d[ \t]+\d{{6}}-\d|"
+    rf"(?:{_TW_BANK_CODES})-\d{{10,14}}"
+    rf")(?![0-9A-Za-z\-])"
 )
 _RE_TAX_ID_CONTEXT = re.compile(
     r"(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b",
@@ -871,6 +899,18 @@ class PIIDetector:
                             source="context",
                         )
                     )
+            for m in _RE_HK_TW_BANK_STRUCTURED.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.93,
+                        source="regex",
+                    )
+                )
             for m in _RE_TAX_ID_CONTEXT.finditer(text):
                 val = m.group(1)
                 if is_valid_tw_tax_id(val):
