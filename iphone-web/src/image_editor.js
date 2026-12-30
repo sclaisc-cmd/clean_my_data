@@ -25,6 +25,7 @@ export function initImageEditor(showToast) {
   const btnDownload = document.getElementById("btn-download");
   const btnNewImage = document.getElementById("btn-new-image");
   const btnPasteImage = document.getElementById("btn-paste-image");
+  const imgPasteZone = document.getElementById("img-paste-zone");
 
   const styleBtns = [...document.querySelectorAll("[data-style]")];
   const formatBtns = [...document.querySelectorAll("[data-format]")];
@@ -364,9 +365,44 @@ export function initImageEditor(showToast) {
     if (file) loadImageFile(file);
   });
 
-  document.addEventListener("paste", (ev) => {
+  function dataUrlToImageFile(dataUrl) {
+    const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(dataUrl.trim());
+    if (!match) return null;
+    const mime = match[1].toLowerCase();
+    const bin = atob(match[2].replace(/\s+/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+    return new File([bytes], `pasted.${ext}`, { type: mime });
+  }
+
+  function extractUriScheme(text) {
+    const line = String(text || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith("#"));
+    if (!line) return "";
+    const m = /^([a-z][a-z0-9+.-]*:)/i.exec(line);
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  function extractFirstDataImageFromUriList(text) {
+    const lines = String(text || "").split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      if (line.toLowerCase().startsWith("data:image/")) {
+        const file = dataUrlToImageFile(line);
+        if (file) return file;
+      }
+    }
+    return null;
+  }
+
+  function handlePasteEvent(ev, fromZone = false) {
     const imageTab = document.getElementById("tab-image");
     if (!imageTab?.classList.contains("active")) return;
+
     const files = ev.clipboardData?.files;
     if (files?.length) {
       for (const file of files) {
@@ -377,19 +413,60 @@ export function initImageEditor(showToast) {
         }
       }
     }
+
     const items = ev.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (file) {
-          ev.preventDefault();
-          loadImageFile(file);
-          return;
+    if (items?.length) {
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            ev.preventDefault();
+            loadImageFile(file);
+            return;
+          }
         }
       }
     }
+
+    const uriList = ev.clipboardData?.getData?.("text/uri-list") || "";
+    const dataFile = extractFirstDataImageFromUriList(uriList);
+    if (dataFile) {
+      ev.preventDefault();
+      loadImageFile(dataFile);
+      return;
+    }
+
+    if (fromZone) {
+      ev.preventDefault();
+      const types = ev.clipboardData?.types ? [...ev.clipboardData.types] : [];
+      const scheme = extractUriScheme(uriList);
+      const detail = scheme
+        ? `（text/uri-list：${scheme}）`
+        : types.length
+          ? `（格式：${types.join(", ")}）`
+          : "";
+      showToast(`貼上區未收到圖片資料${detail}，請改用「拍照或相簿」`, "err");
+    }
+  }
+
+  document.addEventListener("paste", (ev) => {
+    if (ev.target === imgPasteZone) return;
+    handlePasteEvent(ev, false);
   });
+
+  if (imgPasteZone) {
+    imgPasteZone.addEventListener("paste", (ev) => {
+      handlePasteEvent(ev, true);
+      imgPasteZone.textContent = "";
+      imgPasteZone.blur?.();
+    });
+    imgPasteZone.addEventListener("beforeinput", (ev) => {
+      if (ev.inputType !== "insertFromPaste") ev.preventDefault();
+    });
+    imgPasteZone.addEventListener("input", () => {
+      imgPasteZone.textContent = "";
+    });
+  }
 
   if (btnPasteImage) {
     btnPasteImage.addEventListener("click", async () => {
@@ -413,14 +490,31 @@ export function initImageEditor(showToast) {
             return;
           }
         }
+
+        let uriScheme = "";
+        for (const item of items) {
+          if (item.types.includes("text/uri-list")) {
+            const blob = await item.getType("text/uri-list");
+            const text = await blob.text();
+            const dataFile = extractFirstDataImageFromUriList(text);
+            if (dataFile) {
+              await loadImageFile(dataFile);
+              return;
+            }
+            if (!uriScheme) uriScheme = extractUriScheme(text);
+          }
+        }
+
         const seenTypes = [...new Set(items.flatMap((it) => it.types))];
-        const detail = seenTypes.length
-          ? `（格式：${seenTypes.join(", ")}）`
-          : "（Safari 剪貼簿回傳空值）";
+        const detail = uriScheme
+          ? `（text/uri-list：${uriScheme}，請長按下方貼上區或改用「拍照或相簿」）`
+          : seenTypes.length
+            ? `（格式：${seenTypes.join(", ")}）`
+            : "（Safari 剪貼簿回傳空值）";
         showToast(`剪貼簿中沒有圖片${detail}`, "err");
       } catch (err) {
         const reason = err?.name ? `（${err.name}）` : "";
-        showToast(`無法讀取剪貼簿${reason}，請改用 Ctrl/⌘+V 或「拍照或相簿」`, "err");
+        showToast(`無法讀取剪貼簿${reason}，請改用長按下方貼上區或「拍照或相簿」`, "err");
       }
     });
   }
