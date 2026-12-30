@@ -468,10 +468,26 @@ export function initImageEditor(showToast) {
     });
   }
 
+  let guideTimer = null;
+  function guidePasteZone() {
+    if (!imgPasteZone) return;
+    imgPasteZone.classList.add("guided");
+    clearTimeout(guideTimer);
+    guideTimer = setTimeout(() => imgPasteZone.classList.remove("guided"), 2400);
+    imgPasteZone.focus?.({ preventScroll: false });
+    imgPasteZone.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }
+
+  function extractFirstDataImageFromHtml(html) {
+    const match = /<img[^>]+src=["'](data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+)["']/i.exec(String(html || ""));
+    return match ? dataUrlToImageFile(match[1]) : null;
+  }
+
   if (btnPasteImage) {
     btnPasteImage.addEventListener("click", async () => {
       if (typeof navigator.clipboard?.read !== "function") {
-        showToast("目前瀏覽器不支援按鈕讀取剪貼簿，請直接按 Ctrl/⌘+V 或「拍照或相簿」", "err");
+        guidePasteZone();
+        showToast("目前瀏覽器不支援按鈕讀取剪貼簿，請長按下方虛線框選「貼上」", "err");
         return;
       }
       try {
@@ -503,18 +519,26 @@ export function initImageEditor(showToast) {
             }
             if (!uriScheme) uriScheme = extractUriScheme(text);
           }
+          if (item.types.includes("text/html")) {
+            const blob = await item.getType("text/html");
+            const html = await blob.text();
+            const dataFile = extractFirstDataImageFromHtml(html);
+            if (dataFile) {
+              await loadImageFile(dataFile);
+              return;
+            }
+          }
         }
 
-        const seenTypes = [...new Set(items.flatMap((it) => it.types))];
+        guidePasteZone();
         const detail = uriScheme
-          ? `（text/uri-list：${uriScheme}，請長按下方貼上區或改用「拍照或相簿」）`
-          : seenTypes.length
-            ? `（格式：${seenTypes.join(", ")}）`
-            : "（Safari 剪貼簿回傳空值）";
-        showToast(`剪貼簿中沒有圖片${detail}`, "err");
+          ? `（Safari 未開放此圖片，僅回傳 ${uriScheme}）`
+          : "";
+        showToast(`請改為長按下方高亮框選「貼上」${detail}`, "err");
       } catch (err) {
+        guidePasteZone();
         const reason = err?.name ? `（${err.name}）` : "";
-        showToast(`無法讀取剪貼簿${reason}，請改用長按下方貼上區或「拍照或相簿」`, "err");
+        showToast(`無法透過按鈕讀取剪貼簿${reason}，請長按下方高亮框選「貼上」`, "err");
       }
     });
   }
