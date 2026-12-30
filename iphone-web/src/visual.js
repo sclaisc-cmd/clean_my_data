@@ -102,7 +102,29 @@ export async function detectFacesInCanvas(sourceCanvas) {
   });
 }
 
-/** Detect QR codes & barcodes using native BarcodeDetector (if available) + jsQR fallback. */
+let zxingReaderPromise = null;
+
+async function ensureZxingReader() {
+  if (!zxingReaderPromise) {
+    zxingReaderPromise = (async () => {
+      const mod = await import("../vendor/zxing/reader/index.js");
+      const base = new URL("./vendor/zxing/", window.location.href).href;
+      await mod.prepareZXingModule({
+        overrides: {
+          locateFile: (file) => `${base}${file}`,
+        },
+        fireImmediately: true,
+      });
+      return mod;
+    })().catch((err) => {
+      zxingReaderPromise = null;
+      throw err;
+    });
+  }
+  return zxingReaderPromise;
+}
+
+/** Detect QR codes & barcodes using offline zxing-wasm (multi-format 1D/2D), BarcodeDetector, jsQR, and dense 2D visual fallback. */
 export async function detectQrInCanvas(sourceCanvas) {
   const srcW = sourceCanvas.width;
   const srcH = sourceCanvas.height;
@@ -110,7 +132,51 @@ export async function detectQrInCanvas(sourceCanvas) {
 
   const found = [];
 
-  // 1. Native BarcodeDetector when supported
+  // 1. Offline zxing-wasm (QR, MicroQR, Code128, Code39, Code93, EAN/UPC, ITF, PDF417, DataMatrix, Aztec, multiple codes)
+  let zxingOk = false;
+  try {
+    const zxing = await ensureZxingReader();
+    const maxDim = 1600;
+    const ratio = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
+    const tw = Math.max(1, Math.round(srcW * ratio));
+    const th = Math.max(1, Math.round(srcH * ratio));
+    const scan = document.createElement("canvas");
+    scan.width = tw;
+    scan.height = th;
+    const sctx = scan.getContext("2d", { willReadFrequently: true });
+    sctx.drawImage(sourceCanvas, 0, 0, tw, th);
+    const imgData = sctx.getImageData(0, 0, tw, th);
+    const results = await zxing.readBarcodes(imgData, {
+      tryRotate: true,
+      tryDownscale: true,
+      tryInvert: true,
+      maxNumberOfSymbols: 32,
+    });
+    zxingOk = true;
+    const inv = 1 / ratio;
+    for (const res of results || []) {
+      const pos = res?.position;
+      if (!pos) continue;
+      const pts = [pos.topLeft, pos.topRight, pos.bottomRight, pos.bottomLeft].filter(Boolean);
+      if (pts.length < 4) continue;
+      const xs = pts.map((p) => p.x * inv);
+      const ys = pts.map((p) => p.y * inv);
+      const bx1 = Math.min(...xs);
+      const by1 = Math.min(...ys);
+      const bx2 = Math.max(...xs);
+      const by2 = Math.max(...ys);
+      const pad = Math.max(6, Math.round(Math.min(Math.max(1, bx2 - bx1), Math.max(1, by2 - by1)) * 0.08));
+      const clamped = clampDetectedBox(bx1 - pad, by1 - pad, bx2 + pad, by2 + pad, srcW, srcH);
+      if (clamped.x2 - clamped.x1 >= 10 && clamped.y2 - clamped.y1 >= 10) {
+        const fmt = res.format ? String(res.format) : "條碼／QR";
+        found.push({ ...clamped, score: 0.97, category: "BARCODE_QR", label: fmt });
+      }
+    }
+  } catch {
+    // Fall through to native BarcodeDetector / jsQR.
+  }
+
+  // 2. Native BarcodeDetector when supported
   if (typeof window.BarcodeDetector === "function") {
     try {
       const detector = new window.BarcodeDetector();
@@ -126,48 +192,50 @@ export async function detectQrInCanvas(sourceCanvas) {
     }
   }
 
-  // 2. jsQR (guaranteed offline support on iOS Safari)
-  try {
-    const jsQR = await ensureJsQr();
-    if (typeof jsQR === "function") {
-      // Downscale very large images for fast QR scanning
-      const maxDim = 1280;
-      const ratio = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
-      const tw = Math.max(1, Math.round(srcW * ratio));
-      const th = Math.max(1, Math.round(srcH * ratio));
-      const scan = document.createElement("canvas");
-      scan.width = tw;
-      scan.height = th;
-      const sctx = scan.getContext("2d", { willReadFrequently: true });
-      sctx.drawImage(sourceCanvas, 0, 0, tw, th);
-      const data = sctx.getImageData(0, 0, tw, th);
-      const res = jsQR(data.data, tw, th, { inversionAttempts: "attemptBoth" });
-      if (res && res.location) {
-        const pts = [
-          res.location.topLeftCorner,
-          res.location.topRightCorner,
-          res.location.bottomRightCorner,
-          res.location.bottomLeftCorner,
-        ];
-        const inv = 1 / ratio;
-        const xs = pts.map((p) => p.x * inv);
-        const ys = pts.map((p) => p.y * inv);
-        const clamped = clampDetectedBox(
-          Math.min(...xs) - 6,
-          Math.min(...ys) - 6,
-          Math.max(...xs) + 6,
-          Math.max(...ys) + 6,
-          srcW,
-          srcH,
-        );
-        found.push({ ...clamped, score: 0.95, category: "BARCODE_QR", label: "QR Code" });
+  // 3. jsQR fallback (only needed if zxing-wasm failed or found nothing)
+  if (!zxingOk || found.length === 0) {
+    try {
+      const jsQR = await ensureJsQr();
+      if (typeof jsQR === "function") {
+        // Downscale very large images for fast QR scanning
+        const maxDim = 1280;
+        const ratio = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
+        const tw = Math.max(1, Math.round(srcW * ratio));
+        const th = Math.max(1, Math.round(srcH * ratio));
+        const scan = document.createElement("canvas");
+        scan.width = tw;
+        scan.height = th;
+        const sctx = scan.getContext("2d", { willReadFrequently: true });
+        sctx.drawImage(sourceCanvas, 0, 0, tw, th);
+        const data = sctx.getImageData(0, 0, tw, th);
+        const res = jsQR(data.data, tw, th, { inversionAttempts: "attemptBoth" });
+        if (res && res.location) {
+          const pts = [
+            res.location.topLeftCorner,
+            res.location.topRightCorner,
+            res.location.bottomRightCorner,
+            res.location.bottomLeftCorner,
+          ];
+          const inv = 1 / ratio;
+          const xs = pts.map((p) => p.x * inv);
+          const ys = pts.map((p) => p.y * inv);
+          const clamped = clampDetectedBox(
+            Math.min(...xs) - 6,
+            Math.min(...ys) - 6,
+            Math.max(...xs) + 6,
+            Math.max(...ys) + 6,
+            srcW,
+            srcH,
+          );
+          found.push({ ...clamped, score: 0.95, category: "BARCODE_QR", label: "QR Code" });
+        }
       }
+    } catch {
+      // Ignore jsQR errors gracefully.
     }
-  } catch {
-    // Ignore jsQR errors gracefully.
   }
 
-  // 3. Visual fallback for tiny/dense/low-res 2D codes (e.g. bank statement DataMatrix / dense QR)
+  // 4. Visual fallback for tiny/dense/low-res 2D codes (e.g. bank statement DataMatrix / dense QR)
   try {
     const sctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
     if (sctx) {

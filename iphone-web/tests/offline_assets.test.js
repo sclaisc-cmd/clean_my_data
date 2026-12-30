@@ -56,6 +56,9 @@ describe("offline PWA assets", () => {
       "vendor/ort/ort.wasm.min.mjs",
       "vendor/ort/ort-wasm-simd-threaded.mjs",
       "vendor/ort/ort-wasm-simd-threaded.wasm",
+      "vendor/zxing/reader/index.js",
+      "vendor/zxing/share.js",
+      "vendor/zxing/zxing_reader.wasm",
     ];
     const maxBytes = 25 * 1024 * 1024;
     for (const rel of required) {
