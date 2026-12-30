@@ -173,11 +173,12 @@ export function groupPdfTextItemsToLines(items, transformFn) {
     if (!str.trim() || !Array.isArray(item.transform) || item.transform.length < 6) continue;
     const tx = item.transform[4];
     const ty = item.transform[5];
-    const fontH = Math.max(6, Math.hypot(item.transform[2], item.transform[3]) || item.height || 12);
+    const fontH = Math.max(6, item.height || Math.hypot(item.transform[2], item.transform[3]) || 12);
     const wPdf = Math.max(1, item.width || str.length * fontH * 0.5);
 
-    const p0 = transformFn(tx, ty);
-    const p1 = transformFn(tx + wPdf, ty - fontH * 0.95);
+    // PDF user space Y points UP: baseline is ty, ascenders are at +Y, descenders at -Y.
+    const p0 = transformFn(tx, ty - fontH * 0.2);
+    const p1 = transformFn(tx + wPdf, ty + fontH * 0.9);
     const x1 = Math.min(p0[0], p1[0]);
     const y1 = Math.min(p0[1], p1[1]);
     const x2 = Math.max(p0[0], p1[0]);

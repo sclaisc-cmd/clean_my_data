@@ -87,6 +87,9 @@ describe("visual math helpers", () => {
     const lines = groupPdfTextItemsToLines(items, (x, y) => [x * 2, (800 - y) * 2]);
     assert.equal(lines.length, 2);
     assert.equal(lines[0].text, "ID: A123456789");
+    // Baseline y=700 maps to viewport y=(800-700)*2=200; ascenders sit above (<200), descenders just below (>200).
+    assert.ok(lines[0].bbox.y1 < 185, `expected y1 < 185, got ${lines[0].bbox.y1}`);
+    assert.ok(lines[0].bbox.y2 > 200 && lines[0].bbox.y2 < 210, `expected y2 near 204.8, got ${lines[0].bbox.y2}`);
 
     const sub = computeSubBbox(lines[0], 4, 14, 1000, 1600, 0, 0);
     assert.ok(sub.x1 > lines[0].bbox.x1);
