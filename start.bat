@@ -43,11 +43,11 @@ exit /b 1
 
 :detect_python
 set "PY_CMD="
-where python >nul 2>nul
+python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul
 if not errorlevel 1 set "PY_CMD=python"
 if defined PY_CMD exit /b 0
 
-where py >nul 2>nul
+py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul
 if not errorlevel 1 set "PY_CMD=py -3"
 if defined PY_CMD exit /b 0
 
