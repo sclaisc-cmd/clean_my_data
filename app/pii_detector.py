@@ -459,12 +459,13 @@ _RE_SALUTATION = re.compile(
 )
 
 _RE_CARD_CANDIDATE = re.compile(r"(?<![0-9A-Za-z])((?:\d{4}[-\s]?){3}\d{1,7}|\d{13,19})(?![0-9A-Za-z])")
+_ACCT_DASH = r"[-\u2010-\u2015\u2212\uff0d]"
 _RE_BANK_CONTEXT = re.compile(
     r"(?:銀行帳號|匯款帳號|轉帳帳號|轉帳代號|存簿帳號|帳戶號碼?|帳號|戶號|"
     r"戶口(?:號碼)?|儲蓄(?:戶口)?|支票戶口|綜合理財(?:戶口)?|客戶號碼|局號|"
     r"A/C(?:\s*No\.?)?|(?:Savings?|Current)\s*(?:Account|A/C)|"
     r"Customer\s*(?:No\.?|Number|ID)|Account\s*(?:No\.?|Number)?)"
-    r"\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)",
+    rf"\s*[:：#]?\s*(\d[\d\-\u2010-\u2015\u2212\uff0d\s]{{7,20}}\d)",
     re.IGNORECASE,
 )
 # Standalone structural HK & TW bank account numbers (no context keyword required):
@@ -484,27 +485,27 @@ _TW_BANK_CODES = (
     "700|803|805|806|807|808|809|810|812|816|822"
 )
 _RE_HK_TW_BANK_STRUCTURED = re.compile(
-    rf"(?<![0-9A-Za-z\-])("
-    rf"\d{{3}}-\d{{3}}-\d-\d{{8}}|"
-    rf"\d{{3}}-\d{{3}}-\d-\d{{6}}-\d|"
-    rf"\d{{3}}-\d{{6}}-\d{{3}}|"
-    rf"\d{{3}}-\d-\d{{6}}-\d|"
-    rf"\d{{3}}-\d{{2}}-\d{{5,6}}-\d|"
-    rf"\d{{3}}-\d{{5}}-\d{{2}}|"
-    rf"\d-\d{{10}}-\d|"
-    rf"\d{{3}}-\d{{11}}|"
-    rf"\d{{9}}-\d{{3}}|"
-    rf"\d{{7}}-\d{{7}}|"
-    rf"\d{{6}}-\d[ \t]+\d{{6}}-\d|"
-    rf"(?:{_TW_BANK_CODES})-\d{{10,14}}"
-    rf")(?![0-9A-Za-z\-])"
+    rf"(?<![0-9A-Za-z\-\u2010-\u2015\u2212\uff0d])("
+    rf"\d{{3}}{_ACCT_DASH}\d{{3}}{_ACCT_DASH}\d{_ACCT_DASH}\d{{8}}|"
+    rf"\d{{3}}{_ACCT_DASH}\d{{3}}{_ACCT_DASH}\d{_ACCT_DASH}\d{{6}}{_ACCT_DASH}\d|"
+    rf"\d{{3}}{_ACCT_DASH}\d{{6}}{_ACCT_DASH}\d{{3}}|"
+    rf"\d{{3}}{_ACCT_DASH}\d{_ACCT_DASH}\d{{6}}{_ACCT_DASH}\d|"
+    rf"\d{{3}}{_ACCT_DASH}\d{{2}}{_ACCT_DASH}\d{{5,6}}{_ACCT_DASH}\d|"
+    rf"\d{{3}}{_ACCT_DASH}\d{{5}}{_ACCT_DASH}\d{{2}}|"
+    rf"\d{_ACCT_DASH}\d{{10}}{_ACCT_DASH}\d|"
+    rf"\d{{3}}{_ACCT_DASH}\d{{11}}|"
+    rf"\d{{9}}{_ACCT_DASH}\d{{3}}|"
+    rf"\d{{7}}{_ACCT_DASH}\d{{7}}|"
+    rf"\d{{6}}{_ACCT_DASH}\d[ \t]+\d{{6}}{_ACCT_DASH}\d|"
+    rf"(?:{_TW_BANK_CODES}){_ACCT_DASH}\d{{10,14}}"
+    rf")(?![0-9A-Za-z\-\u2010-\u2015\u2212\uff0d])"
 )
 _RE_IBKR_ACCOUNT = re.compile(r"(?<![A-Za-z0-9])(U\d{7,8}|DU\d{6,8})(?![A-Za-z0-9])")
 _RE_BROKER_CONTEXT = re.compile(
     r"(?:牛牛號|Moomoo\s*ID|富途(?:賬號|帳號|帳戶號碼?)|"
     r"證券(?:賬號|帳號|帳戶號碼?|戶口)|交易(?:賬號|帳號|帳戶)|"
     r"Broker(?:age)?\s*(?:Account|ID|No\.?))"
-    r"\s*[:：#]?\s*(\d[\d\-\s]{4,18}\d)",
+    r"\s*[:：#]?\s*(\d[\d\-\u2010-\u2015\u2212\uff0d\s]{4,18}\d)",
     re.IGNORECASE,
 )
 _RE_TAX_ID_CONTEXT = re.compile(
