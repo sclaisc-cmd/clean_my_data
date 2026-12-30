@@ -24,6 +24,7 @@ export function initImageEditor(showToast) {
   const btnExport = document.getElementById("btn-export");
   const btnDownload = document.getElementById("btn-download");
   const btnNewImage = document.getElementById("btn-new-image");
+  const btnPasteImage = document.getElementById("btn-paste-image");
 
   const styleBtns = [...document.querySelectorAll("[data-style]")];
   const formatBtns = [...document.querySelectorAll("[data-format]")];
@@ -379,6 +380,31 @@ export function initImageEditor(showToast) {
       }
     }
   });
+
+  if (btnPasteImage) {
+    btnPasteImage.addEventListener("click", async () => {
+      if (typeof navigator.clipboard?.read !== "function") {
+        showToast("目前瀏覽器不支援按鈕讀取剪貼簿，請直接按 Ctrl/⌘+V 或長按貼上", "err");
+        return;
+      }
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgType = item.types.find((t) => t.startsWith("image/"));
+          if (imgType) {
+            const blob = await item.getType(imgType);
+            const ext = imgType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+            const file = new File([blob], `pasted.${ext}`, { type: imgType });
+            await loadImageFile(file);
+            return;
+          }
+        }
+        showToast("剪貼簿中沒有圖片", "err");
+      } catch {
+        showToast("無法讀取剪貼簿權限，請改用 Ctrl/⌘+V 或「拍照或相簿」", "err");
+      }
+    });
+  }
 
   // Toolbar controls
   btnUndo.addEventListener("click", () => {
