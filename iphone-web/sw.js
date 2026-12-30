@@ -3,7 +3,7 @@
  * - Heavy optional assets (./vendor/*, ./assets/*) are cached on first use (stale-while-revalidate).
  * - No user data is ever cached: all processing happens in memory in the page.
  */
-const CACHE = "cmd-iphone-v15";
+const CACHE = "cmd-iphone-v16";
 const SHELL = [
   "./",
   "./index.html",
@@ -14,6 +14,8 @@ const SHELL = [
   "./icon-512.png",
   "./src/style.css",
   "./src/main.js",
+  "./src/i18n.js",
+  "./src/audit.js",
   "./src/categories.js",
   "./src/validators.js",
   "./src/keyword_rules.js",

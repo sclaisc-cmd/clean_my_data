@@ -1,4 +1,5 @@
 /** Touch-first manual image redaction editor with EXIF-free PNG export and Web Share. */
+import { styleRiskWarning } from "./audit.js";
 import { clampBox, redactBuffer } from "./pixels.js";
 import { detectVisualPii } from "./visual.js";
 import { deduplicateBoxes } from "./visual_math.js";
@@ -9,7 +10,7 @@ const HIT_TOLERANCE_CSS_PX = 8;
 const MIN_BOX_IMAGE_PX = 8;
 const DEFAULT_HINT = "用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。";
 
-export function initImageEditor(showToast) {
+export function initImageEditor(showToast, getUiLang = () => "zh") {
   const fileInput = document.getElementById("file-input");
   const imgEmpty = document.getElementById("img-empty");
   const imgWork = document.getElementById("img-work");
@@ -26,6 +27,7 @@ export function initImageEditor(showToast) {
   const btnNewImage = document.getElementById("btn-new-image");
   const btnPasteImage = document.getElementById("btn-paste-image");
   const imgPasteZone = document.getElementById("img-paste-zone");
+  const styleWarnEl = document.getElementById("img-style-warn");
 
   const styleBtns = [...document.querySelectorAll("[data-style]")];
   const formatBtns = [...document.querySelectorAll("[data-format]")];
@@ -49,7 +51,19 @@ export function initImageEditor(showToast) {
   function setExportFormat(fmt) {
     exportFormat = fmt === "png" ? "png" : "jpeg";
     formatBtns.forEach((b) => b.classList.toggle("active", b.dataset.format === exportFormat));
-    btnDownload.textContent = exportFormat === "png" ? "下載 PNG" : "下載 JPG";
+    const en = getUiLang() === "en";
+    btnDownload.textContent = exportFormat === "png" ? (en ? "Download PNG" : "下載 PNG") : en ? "Download JPG" : "下載 JPG";
+  }
+
+  function updateStyleWarning() {
+    if (!styleWarnEl) return;
+    const msg = styleRiskWarning(styleOpts.style, getUiLang());
+    if (msg) {
+      styleWarnEl.textContent = `⚠ ${msg}`;
+      styleWarnEl.classList.remove("hidden");
+    } else {
+      styleWarnEl.classList.add("hidden");
+    }
   }
 
   const styleOpts = {
@@ -598,6 +612,7 @@ export function initImageEditor(showToast) {
       optSolid.classList.toggle("hidden", styleOpts.style !== "solid");
       optMosaic.classList.toggle("hidden", styleOpts.style !== "mosaic");
       optBlur.classList.toggle("hidden", styleOpts.style !== "blur");
+      updateStyleWarning();
       if (previewMode) render();
     });
   });
@@ -658,4 +673,11 @@ export function initImageEditor(showToast) {
     triggerDownload(blob, filename);
     showToast(`已匯出無 EXIF 中繼資料的乾淨 ${label}`, "ok");
   });
+
+  return {
+    refreshLanguage() {
+      setExportFormat(exportFormat);
+      updateStyleWarning();
+    },
+  };
 }

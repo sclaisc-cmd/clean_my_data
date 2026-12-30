@@ -18,24 +18,31 @@
   <body>
     <div class="app">
       <header class="topbar">
-        <div class="brand">
-          <div class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
+        <div class="brand-row">
+          <div class="brand">
+            <div class="brand-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <div class="brand-title">Clean My Data</div>
+              <div class="brand-sub" data-i18n="brandSub">資料只在此裝置本機處理，不會上傳</div>
+            </div>
           </div>
-          <div>
-            <div class="brand-title">Clean My Data</div>
-            <div class="brand-sub">資料只在此裝置本機處理，不會上傳</div>
+
+          <div class="lang-switch" role="group" aria-label="UI language">
+            <button type="button" class="lang-switch-btn active" data-ui-lang="zh">中</button>
+            <button type="button" class="lang-switch-btn" data-ui-lang="en">EN</button>
           </div>
         </div>
 
         <nav class="tabbar" role="tablist" aria-label="mode">
-          <button class="tab-btn active" data-tab="text" role="tab" aria-selected="true">文字去敏</button>
-          <button class="tab-btn" data-tab="image" role="tab" aria-selected="false">圖片遮蔽</button>
-          <button class="tab-btn" data-tab="pdf" role="tab" aria-selected="false">PDF 去敏</button>
-          <button class="tab-btn" data-tab="batch" role="tab" aria-selected="false">批次去敏</button>
+          <button class="tab-btn active" data-tab="text" role="tab" aria-selected="true" data-i18n="tabText">文字去敏</button>
+          <button class="tab-btn" data-tab="image" role="tab" aria-selected="false" data-i18n="tabImage">圖片遮蔽</button>
+          <button class="tab-btn" data-tab="pdf" role="tab" aria-selected="false" data-i18n="tabPdf">PDF 去敏</button>
+          <button class="tab-btn" data-tab="batch" role="tab" aria-selected="false" data-i18n="tabBatch">批次去敏</button>
         </nav>
       </header>
 
@@ -44,25 +51,25 @@
         <section id="tab-text" class="tab active">
           <div class="text-grid">
             <div class="text-col">
-              <label class="field-label" for="text-input">原始文字</label>
-              <textarea id="text-input" rows="7" placeholder="貼上要問 AI 的對話、報表、Log 或程式碼…"></textarea>
+              <label class="field-label" for="text-input" data-i18n="textInputLabel">原始文字</label>
+              <textarea id="text-input" rows="7" data-i18n-placeholder="textInputPlaceholder" placeholder="貼上要問 AI 的對話、報表、Log 或程式碼…"></textarea>
               <div class="row">
-                <button id="btn-sample" class="btn ghost" type="button">範例</button>
-                <button id="btn-paste" class="btn ghost" type="button">貼上</button>
-                <button id="btn-clear-text" class="btn ghost" type="button">清空</button>
+                <button id="btn-sample" class="btn ghost" type="button" data-i18n="btnSample">範例</button>
+                <button id="btn-paste" class="btn ghost" type="button" data-i18n="btnPaste">貼上</button>
+                <button id="btn-clear-text" class="btn ghost" type="button" data-i18n="btnClearText">清空</button>
               </div>
 
               <details class="opts">
-                <summary>偵測設定</summary>
+                <summary data-i18n="optsDetectSummary">偵測設定</summary>
                 <div id="cat-list" class="chips"></div>
-                <label class="field-label" for="custom-kw">自訂敏感詞（支援「關鍵字 => 代號」或換行／逗號分隔）</label>
-                <textarea id="custom-kw" rows="2" placeholder="王小明 => 客戶A&#10;ABC公司, 專案代號"></textarea>
+                <label class="field-label" for="custom-kw" data-i18n="customKwLabel">自訂敏感詞（支援「關鍵字 => 代號」或換行／逗號分隔）</label>
+                <textarea id="custom-kw" rows="2" data-i18n-placeholder="customKwPlaceholder" placeholder="王小明 => 客戶A&#10;ABC公司, 專案代號"></textarea>
                 <div class="row">
-                  <label class="toggle-check"><input id="text-manual-only" type="checkbox" /> 僅手動關鍵字</label>
-                  <label class="toggle-check"><input id="text-case-sensitive" type="checkbox" /> 區分大小寫</label>
+                  <label class="toggle-check"><input id="text-manual-only" type="checkbox" /> <span data-i18n="chkManualOnly">僅手動關鍵字</span></label>
+                  <label class="toggle-check"><input id="text-case-sensitive" type="checkbox" /> <span data-i18n="chkCaseSensitive">區分大小寫</span></label>
                 </div>
                 <div class="row">
-                  <span class="field-label inline">代號語言</span>
+                  <span class="field-label inline" data-i18n="placeholderLangLabel">代號語言</span>
                   <div class="seg" role="group" aria-label="placeholder language">
                     <button type="button" class="seg-btn active" data-lang="zh">[姓名_1]</button>
                     <button type="button" class="seg-btn" data-lang="en">[NAME_1]</button>
@@ -70,36 +77,37 @@
                 </div>
               </details>
 
-              <button id="btn-redact" class="btn primary block" type="button">立即去敏</button>
+              <button id="btn-redact" class="btn primary block" type="button" data-i18n="btnRedact">立即去敏</button>
             </div>
 
             <div class="text-col">
-              <label class="field-label" for="text-output">去敏結果（可貼給 AI）</label>
-              <textarea id="text-output" rows="7" readonly placeholder="結果會顯示在這裡"></textarea>
+              <label class="field-label" for="text-output" data-i18n="textOutputLabel">去敏結果（可貼給 AI）</label>
+              <textarea id="text-output" rows="7" readonly data-i18n-placeholder="textOutputPlaceholder" placeholder="結果會顯示在這裡"></textarea>
+              <div id="text-audit-banner" class="audit-banner hidden" role="status"></div>
               <div class="row">
-                <button id="btn-copy-out" class="btn secondary" type="button">複製結果</button>
-                <button id="btn-share-out" class="btn ghost" type="button">分享</button>
+                <button id="btn-copy-out" class="btn secondary" type="button" data-i18n="btnCopyOut">複製結果</button>
+                <button id="btn-share-out" class="btn ghost" type="button" data-i18n="btnShareOut">分享</button>
               </div>
             </div>
           </div>
 
           <div id="mapping-wrap" class="hidden">
-            <div class="field-label">代號對照表（點「略過」可取消該項遮蔽）</div>
+            <div class="field-label" data-i18n="mappingLabel">代號對照表（點「略過」可取消該項遮蔽）</div>
             <div id="mapping-list" class="mapping-list"></div>
           </div>
 
           <details class="opts" id="restore-box">
-            <summary>還原 AI 回覆</summary>
+            <summary data-i18n="restoreSummary">還原 AI 回覆</summary>
             <div class="restore-grid">
               <div>
-                <label class="field-label" for="restore-input">貼上含代號的 AI 回覆</label>
-                <textarea id="restore-input" rows="5" placeholder="例如：請聯絡 [姓名_1]…"></textarea>
-                <button id="btn-restore" class="btn secondary block" type="button">一鍵還原</button>
+                <label class="field-label" for="restore-input" data-i18n="restoreInputLabel">貼上含代號的 AI 回覆</label>
+                <textarea id="restore-input" rows="5" data-i18n-placeholder="restoreInputPlaceholder" placeholder="例如：請聯絡 [姓名_1]…"></textarea>
+                <button id="btn-restore" class="btn secondary block" type="button" data-i18n="btnRestore">一鍵還原</button>
               </div>
               <div>
-                <label class="field-label" for="restore-output">還原結果</label>
+                <label class="field-label" for="restore-output" data-i18n="restoreOutputLabel">還原結果</label>
                 <textarea id="restore-output" rows="5" readonly></textarea>
-                <button id="btn-copy-restore" class="btn ghost block" type="button">複製還原結果</button>
+                <button id="btn-copy-restore" class="btn ghost block" type="button" data-i18n="btnCopyRestore">複製還原結果</button>
               </div>
             </div>
           </details>
@@ -108,14 +116,14 @@
         <!-- IMAGE TAB -->
         <section id="tab-image" class="tab">
           <div id="img-empty" class="dropzone">
-            <p class="dz-title">選擇要遮蔽的圖片</p>
-            <p class="dz-sub">匯出時會重新繪製像素，自動移除 EXIF／GPS 等中繼資料</p>
+            <p class="dz-title" data-i18n="imgDzTitle">選擇要遮蔽的圖片</p>
+            <p class="dz-sub" data-i18n="imgDzSub">匯出時會重新繪製像素，自動移除 EXIF／GPS 等中繼資料</p>
             <div class="row center">
               <label class="btn primary">
-                拍照或相簿
+                <span data-i18n="btnPickPhoto">拍照或相簿</span>
                 <input id="file-input" type="file" accept="image/*" hidden />
               </label>
-              <button id="btn-paste-image" class="btn secondary" type="button">貼上圖片</button>
+              <button id="btn-paste-image" class="btn secondary" type="button" data-i18n="btnPasteImage">貼上圖片</button>
             </div>
             <div
               id="img-paste-zone"
@@ -126,7 +134,9 @@
               autocapitalize="off"
               autocorrect="off"
               role="textbox"
+              data-i18n-aria="btnPasteImage"
               aria-label="長按貼上圖片"
+              data-i18n-data-placeholder="pasteZonePlaceholder"
               data-placeholder="長按這裡選「貼上」（支援截圖／網頁圖片）"
             ></div>
           </div>
@@ -135,54 +145,55 @@
             <div class="editor-layout">
               <div class="editor-main">
                 <div class="canvas-wrap"><canvas id="editor" aria-label="image editor"></canvas></div>
-                <p class="hint" id="img-hint">用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
+                <p class="hint" id="img-hint" data-i18n="imgHintDefault">用手指在圖片上拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
               </div>
 
               <div class="editor-side">
                 <div class="row">
-                  <button id="btn-detect-visual" class="btn secondary block" type="button">自動偵測人臉／QR</button>
+                  <button id="btn-detect-visual" class="btn secondary block" type="button" data-i18n="btnDetectVisual">自動偵測人臉／QR</button>
                 </div>
                 <div class="row">
-                  <button id="btn-undo" class="btn ghost" type="button">復原</button>
-                  <button id="btn-clear-boxes" class="btn ghost" type="button">清除全部</button>
-                  <button id="btn-preview" class="btn ghost" type="button" aria-pressed="false">預覽結果</button>
+                  <button id="btn-undo" class="btn ghost" type="button" data-i18n="btnUndo">復原</button>
+                  <button id="btn-clear-boxes" class="btn ghost" type="button" data-i18n="btnClearBoxes">清除全部</button>
+                  <button id="btn-preview" class="btn ghost" type="button" aria-pressed="false" data-i18n="btnPreview">預覽結果</button>
                 </div>
 
-                <div class="field-label">遮蔽樣式</div>
+                <div class="field-label" data-i18n="styleLabel">遮蔽樣式</div>
                 <div class="seg" role="group" aria-label="style">
-                  <button type="button" class="seg-btn active" data-style="solid">實心</button>
-                  <button type="button" class="seg-btn" data-style="mosaic">馬賽克</button>
-                  <button type="button" class="seg-btn" data-style="blur">模糊</button>
+                  <button type="button" class="seg-btn active" data-style="solid" data-i18n="styleSolid">實心</button>
+                  <button type="button" class="seg-btn" data-style="mosaic" data-i18n="styleMosaic">馬賽克</button>
+                  <button type="button" class="seg-btn" data-style="blur" data-i18n="styleBlur">模糊</button>
                 </div>
+                <div id="img-style-warn" class="audit-hint warning hidden" role="status"></div>
 
                 <div id="opt-solid" class="opt-row">
-                  <span class="field-label inline">顏色</span>
+                  <span class="field-label inline" data-i18n="colorLabel">顏色</span>
                   <div class="swatches">
-                    <button type="button" class="swatch active" data-color="#111827" style="background:#111827" aria-label="黑"></button>
-                    <button type="button" class="swatch" data-color="#475569" style="background:#475569" aria-label="灰"></button>
-                    <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" aria-label="白"></button>
+                    <button type="button" class="swatch active" data-color="#111827" style="background:#111827" aria-label="black"></button>
+                    <button type="button" class="swatch" data-color="#475569" style="background:#475569" aria-label="gray"></button>
+                    <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" aria-label="white"></button>
                   </div>
                 </div>
                 <div id="opt-mosaic" class="opt-row hidden">
-                  <label class="field-label inline" for="mosaic-range">顆粒 <span id="mosaic-val">16</span> px</label>
+                  <label class="field-label inline" for="mosaic-range"><span data-i18n="mosaicLabel">顆粒</span> <span id="mosaic-val">16</span> px</label>
                   <input id="mosaic-range" type="range" min="6" max="48" value="16" />
                 </div>
                 <div id="opt-blur" class="opt-row hidden">
-                  <label class="field-label inline" for="blur-range">強度 <span id="blur-val">30</span></label>
+                  <label class="field-label inline" for="blur-range"><span data-i18n="blurLabel">強度</span> <span id="blur-val">30</span></label>
                   <input id="blur-range" type="range" min="9" max="65" value="30" />
                 </div>
 
-                <div class="field-label">匯出格式</div>
+                <div class="field-label" data-i18n="exportFormatLabel">匯出格式</div>
                 <div class="seg" role="group" aria-label="export format">
-                  <button type="button" class="seg-btn active" data-format="jpeg">JPG（較小）</button>
-                  <button type="button" class="seg-btn" data-format="png">PNG（清晰）</button>
+                  <button type="button" class="seg-btn active" data-format="jpeg" data-i18n="fmtJpg">JPG（較小）</button>
+                  <button type="button" class="seg-btn" data-format="png" data-i18n="fmtPng">PNG（清晰）</button>
                 </div>
 
                 <div class="row">
-                  <button id="btn-export" class="btn primary" type="button">分享／儲存圖片</button>
-                  <button id="btn-download" class="btn secondary" type="button">下載 JPG</button>
+                  <button id="btn-export" class="btn primary" type="button" data-i18n="btnExportImg">分享／儲存圖片</button>
+                  <button id="btn-download" class="btn secondary" type="button" data-i18n="btnDownloadJpg">下載 JPG</button>
                 </div>
-                <button id="btn-new-image" class="btn ghost block" type="button">換一張圖片</button>
+                <button id="btn-new-image" class="btn ghost block" type="button" data-i18n="btnNewImage">換一張圖片</button>
               </div>
             </div>
           </div>
@@ -191,11 +202,11 @@
         <!-- PDF TAB -->
         <section id="tab-pdf" class="tab">
           <div id="pdf-empty" class="dropzone">
-            <p class="dz-title">選擇要保護的 PDF</p>
-            <p class="dz-sub">自動偵測文字層個資，並支援人臉／QR 偵測；匯出為純影像光柵化 PDF，徹底清除隱藏文字與中繼資料（上限 30 頁）</p>
+            <p class="dz-title" data-i18n="pdfDzTitle">選擇要保護的 PDF</p>
+            <p class="dz-sub" data-i18n="pdfDzSub">自動偵測文字層個資，並支援人臉／QR 偵測；匯出為純影像光柵化 PDF，徹底清除隱藏文字與中繼資料（上限 30 頁）</p>
             <div class="row center">
               <label class="btn primary">
-                選擇 PDF 檔案
+                <span data-i18n="btnPickPdf">選擇 PDF 檔案</span>
                 <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" hidden />
               </label>
             </div>
@@ -205,100 +216,119 @@
             <div class="editor-layout">
               <div class="editor-main">
                 <div class="page-bar">
-                  <button id="pdf-prev" class="btn ghost" type="button">上一頁</button>
+                  <button id="pdf-prev" class="btn ghost" type="button" data-i18n="pdfPrev">上一頁</button>
                   <span id="pdf-page-label" class="page-label">第 1 / 1 頁</span>
-                  <button id="pdf-next" class="btn ghost" type="button">下一頁</button>
+                  <button id="pdf-next" class="btn ghost" type="button" data-i18n="pdfNext">下一頁</button>
                 </div>
 
                 <div class="canvas-wrap"><canvas id="pdf-editor" aria-label="pdf editor"></canvas></div>
-                <p class="hint" id="pdf-hint">拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
+                <p class="hint" id="pdf-hint" data-i18n="pdfHintDefault">拖曳框選要遮蔽的區域；點一下現有的框可刪除。</p>
               </div>
 
               <div class="editor-side">
                 <div class="row">
-                  <button id="pdf-detect-visual" class="btn secondary block" type="button">偵測本頁人臉／QR</button>
+                  <button id="pdf-detect-visual" class="btn secondary block" type="button" data-i18n="pdfDetectVisual">偵測本頁人臉／QR</button>
                 </div>
                 <div class="row">
-                  <button id="pdf-undo" class="btn ghost" type="button">復原</button>
-                  <button id="pdf-clear-boxes" class="btn ghost" type="button">清除本頁</button>
-                  <button id="pdf-preview" class="btn ghost" type="button" aria-pressed="false">預覽結果</button>
+                  <button id="pdf-undo" class="btn ghost" type="button" data-i18n="btnUndo">復原</button>
+                  <button id="pdf-clear-boxes" class="btn ghost" type="button" data-i18n="pdfClearPage">清除本頁</button>
+                  <button id="pdf-preview" class="btn ghost" type="button" aria-pressed="false" data-i18n="btnPreview">預覽結果</button>
                 </div>
 
-                <div class="field-label">遮蔽樣式</div>
+                <div class="field-label" data-i18n="styleLabel">遮蔽樣式</div>
                 <div class="seg" role="group" aria-label="pdf style">
-                  <button type="button" class="seg-btn active" data-pdf-style="solid">實心</button>
-                  <button type="button" class="seg-btn" data-pdf-style="mosaic">馬賽克</button>
-                  <button type="button" class="seg-btn" data-pdf-style="blur">模糊</button>
+                  <button type="button" class="seg-btn active" data-pdf-style="solid" data-i18n="styleSolid">實心</button>
+                  <button type="button" class="seg-btn" data-pdf-style="mosaic" data-i18n="styleMosaic">馬賽克</button>
+                  <button type="button" class="seg-btn" data-pdf-style="blur" data-i18n="styleBlur">模糊</button>
                 </div>
+                <div id="pdf-style-warn" class="audit-hint warning hidden" role="status"></div>
 
                 <div id="pdf-opt-solid" class="opt-row">
-                  <span class="field-label inline">顏色</span>
+                  <span class="field-label inline" data-i18n="colorLabel">顏色</span>
                   <div class="swatches">
-                    <button type="button" class="swatch pdf-swatch active" data-color="#111827" style="background:#111827" aria-label="黑"></button>
-                    <button type="button" class="swatch pdf-swatch" data-color="#475569" style="background:#475569" aria-label="灰"></button>
-                    <button type="button" class="swatch pdf-swatch" data-color="#ffffff" style="background:#ffffff" aria-label="白"></button>
+                    <button type="button" class="swatch pdf-swatch active" data-color="#111827" style="background:#111827" aria-label="black"></button>
+                    <button type="button" class="swatch pdf-swatch" data-color="#475569" style="background:#475569" aria-label="gray"></button>
+                    <button type="button" class="swatch pdf-swatch" data-color="#ffffff" style="background:#ffffff" aria-label="white"></button>
                   </div>
                 </div>
                 <div id="pdf-opt-mosaic" class="opt-row hidden">
-                  <label class="field-label inline" for="pdf-mosaic-range">顆粒 <span id="pdf-mosaic-val">16</span> px</label>
+                  <label class="field-label inline" for="pdf-mosaic-range"><span data-i18n="mosaicLabel">顆粒</span> <span id="pdf-mosaic-val">16</span> px</label>
                   <input id="pdf-mosaic-range" type="range" min="6" max="48" value="16" />
                 </div>
                 <div id="pdf-opt-blur" class="opt-row hidden">
-                  <label class="field-label inline" for="pdf-blur-range">強度 <span id="pdf-blur-val">30</span></label>
+                  <label class="field-label inline" for="pdf-blur-range"><span data-i18n="blurLabel">強度</span> <span id="pdf-blur-val">30</span></label>
                   <input id="pdf-blur-range" type="range" min="9" max="65" value="30" />
                 </div>
 
                 <div class="row">
-                  <button id="pdf-export" class="btn primary" type="button">分享／儲存 PDF</button>
-                  <button id="pdf-download" class="btn secondary" type="button">下載乾淨 PDF</button>
+                  <button id="pdf-export" class="btn primary" type="button" data-i18n="pdfExport">分享／儲存 PDF</button>
+                  <button id="pdf-download" class="btn secondary" type="button" data-i18n="pdfDownload">下載乾淨 PDF</button>
                 </div>
-                <button id="pdf-new" class="btn ghost block" type="button">換一份 PDF</button>
+                <button id="pdf-new" class="btn ghost block" type="button" data-i18n="pdfNew">換一份 PDF</button>
               </div>
             </div>
           </div>
         </section>
-        <!-- BATCH KEYWORD TAB -->
+
+        <!-- BATCH TAB -->
         <section id="tab-batch" class="tab">
           <div class="batch-grid">
             <div class="batch-card">
-              <div class="field-label" style="margin-top:0">1. 手動關鍵字規則（僅存記憶體，關閉分頁即清空）</div>
+              <div class="field-label" style="margin-top:0" data-i18n="batchStep1Label">1. 手動關鍵字規則（僅存記憶體，關閉分頁即清空）</div>
               <textarea
                 id="batch-rules-input"
                 rows="7"
+                data-i18n-placeholder="batchRulesPlaceholder"
                 placeholder="每行一條，支援以下格式：&#10;王小明 => 客戶A&#10;ABC有限公司 -> [公司_1]&#10;機密專案代號&#10;或匯入 CSV（關鍵字,代號）"
               ></textarea>
               <div class="row" style="justify-content:space-between">
                 <span id="batch-rule-count" class="muted-tag">已解析 0 條關鍵字</span>
                 <div class="row" style="margin:0">
                   <label class="btn ghost btn-sm">
-                    匯入 .txt/.csv
+                    <span data-i18n="batchImportRules">匯入 .txt/.csv</span>
                     <input id="batch-rules-import" type="file" accept=".txt,.csv,text/plain,text/csv" hidden />
                   </label>
-                  <button id="batch-rules-download-template" class="btn ghost btn-sm" type="button">下載範本</button>
-                  <button id="batch-rules-export-csv" class="btn ghost btn-sm" type="button">匯出 CSV</button>
-                  <button id="batch-rules-export-txt" class="btn ghost btn-sm" type="button">匯出 TXT</button>
-                  <button id="batch-rules-clear" class="btn ghost btn-sm" type="button">清空</button>
+                  <button id="batch-rules-download-template" class="btn ghost btn-sm" type="button" data-i18n="batchDownloadTemplate">下載範本</button>
+                  <button id="batch-rules-export-csv" class="btn ghost btn-sm" type="button" data-i18n="batchExportCsv">匯出 CSV</button>
+                  <button id="batch-rules-export-txt" class="btn ghost btn-sm" type="button" data-i18n="batchExportTxt">匯出 TXT</button>
+                  <button id="batch-rules-clear" class="btn ghost btn-sm" type="button" data-i18n="batchClearRules">清空</button>
                 </div>
               </div>
               <div class="row">
-                <label class="toggle-check"><input id="batch-manual-only" type="checkbox" /> 僅手動關鍵字（停用自動個資偵測）</label>
-                <label class="toggle-check"><input id="batch-case-sensitive" type="checkbox" /> 區分大小寫</label>
+                <label class="toggle-check"><input id="batch-manual-only" type="checkbox" /> <span data-i18n="batchManualOnly">僅手動關鍵字（停用自動個資偵測）</span></label>
+                <label class="toggle-check"><input id="batch-case-sensitive" type="checkbox" /> <span data-i18n="chkCaseSensitive">區分大小寫</span></label>
               </div>
             </div>
 
             <div class="batch-card">
-              <div class="field-label" style="margin-top:0">2. 選擇多個文字檔或 PDF 批次去敏</div>
+              <div class="field-label" style="margin-top:0" data-i18n="batchStep2Label">2. 選擇多個文字檔、圖片或 PDF 批次去敏</div>
               <div id="batch-dropzone" class="dropzone" style="margin-top:8px;padding:24px 14px">
-                <p class="dz-title" style="font-size:16px">拖放多個檔案至此，或點擊選擇</p>
-                <p id="batch-selected-info" class="dz-sub">尚未選擇檔案（支援 .txt / .md / .csv / .log / .json / .pdf，上限 20 檔）</p>
+                <p class="dz-title" style="font-size:16px" data-i18n="batchDzTitle">拖放多個檔案至此，或點擊選擇</p>
+                <p id="batch-selected-info" class="dz-sub">尚未選擇檔案（支援文字檔／圖片／PDF，上限 20 檔）</p>
                 <div class="row center">
                   <label class="btn secondary">
-                    選擇多個檔案
-                    <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,application/pdf,text/*" hidden />
+                    <span data-i18n="batchPickFiles">選擇多個檔案</span>
+                    <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*,text/*" hidden />
                   </label>
                 </div>
               </div>
-              <button id="batch-run" class="btn primary block" type="button" disabled>開始批次去敏</button>
+              <div class="row" style="margin-top:10px;justify-content:space-between">
+                <label class="field-label inline" for="batch-image-format" data-i18n="batchImgFmtLabel">圖片輸出格式</label>
+                <select id="batch-image-format" class="batch-select">
+                  <option value="auto" data-i18n="batchImgFmtAuto">自動（保留 JPG/PNG）</option>
+                  <option value="jpeg">JPG</option>
+                  <option value="png">PNG</option>
+                </select>
+              </div>
+              <div class="row" style="margin-top:6px;justify-content:space-between">
+                <label class="field-label inline" for="batch-style" data-i18n="batchStyleLabel">圖片／PDF 遮蔽樣式</label>
+                <select id="batch-style" class="batch-select">
+                  <option value="solid" data-i18n="styleSolid">實心</option>
+                  <option value="mosaic" data-i18n="styleMosaic">馬賽克</option>
+                  <option value="blur" data-i18n="styleBlur">模糊</option>
+                </select>
+              </div>
+              <button id="batch-run" class="btn primary block" type="button" disabled data-i18n="batchRun">開始批次去敏</button>
             </div>
           </div>
 
@@ -306,30 +336,31 @@
             <div class="row" style="justify-content:space-between;margin-top:0">
               <div id="batch-results-summary" class="field-label" style="margin:0"></div>
               <div class="row" style="margin:0">
-                <button id="batch-download-zip" class="btn primary btn-sm" type="button">打包下載 ZIP</button>
-                <button id="batch-clear-all" class="btn ghost btn-sm" type="button">清除暫存</button>
+                <button id="batch-download-zip" class="btn primary btn-sm" type="button" data-i18n="batchDownloadZip">打包下載 ZIP</button>
+                <button id="batch-clear-all" class="btn ghost btn-sm" type="button" data-i18n="batchClearAll">清除暫存</button>
               </div>
             </div>
+            <div id="batch-audit-banner" class="audit-banner hidden" role="status"></div>
             <div id="batch-results-list" class="batch-results-list"></div>
           </div>
 
           <div id="batch-mapping-wrap" class="hidden" style="margin-top:16px">
-            <div class="field-label">批次合併代號對照表（僅存記憶體）</div>
+            <div class="field-label" data-i18n="batchMappingLabel">批次合併代號對照表（僅存記憶體）</div>
             <div id="batch-mapping-list" class="mapping-list"></div>
           </div>
 
           <details class="opts" id="batch-restore-box" style="margin-top:14px">
-            <summary>還原 AI 回覆（批次對照表）</summary>
+            <summary data-i18n="batchRestoreSummary">還原 AI 回覆（批次對照表）</summary>
             <div class="restore-grid">
               <div>
-                <label class="field-label" for="batch-restore-input">貼上含代號或自訂名稱的 AI 回覆</label>
-                <textarea id="batch-restore-input" rows="5" placeholder="例如：請通知 客戶A 或 [姓名_1]…"></textarea>
-                <button id="batch-restore-btn" class="btn secondary block" type="button">一鍵還原</button>
+                <label class="field-label" for="batch-restore-input" data-i18n="batchRestoreInputLabel">貼上含代號或自訂名稱的 AI 回覆</label>
+                <textarea id="batch-restore-input" rows="5" data-i18n-placeholder="batchRestorePlaceholder" placeholder="例如：請通知 客戶A 或 [姓名_1]…"></textarea>
+                <button id="batch-restore-btn" class="btn secondary block" type="button" data-i18n="btnRestore">一鍵還原</button>
               </div>
               <div>
-                <label class="field-label" for="batch-restore-output">還原結果</label>
+                <label class="field-label" for="batch-restore-output" data-i18n="restoreOutputLabel">還原結果</label>
                 <textarea id="batch-restore-output" rows="5" readonly></textarea>
-                <button id="batch-copy-restore" class="btn ghost block" type="button">複製還原結果</button>
+                <button id="batch-copy-restore" class="btn ghost block" type="button" data-i18n="btnCopyRestore">複製還原結果</button>
               </div>
             </div>
           </details>
