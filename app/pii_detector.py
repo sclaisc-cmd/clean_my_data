@@ -476,6 +476,7 @@ _RE_BANK_CONTEXT = re.compile(
 # - HK livi bank:       xxx-xxx-x-xxxxxxxx   (3-3-1-8, 15 digits)
 # - HK Mox Bank:        xxx-xxxxxxxxxxx      (3-11, 14 digits)
 # - HK ZA Bank:         xxxxxxxxx-xxx        (9-3, 12 digits)
+# - Firstrade:          xxx-xxxxx-xx         (3-5-2, 10 digits)
 # - TW Chunghwa Post:   xxxxxxx-xxxxxxx      (7-7, 14 digits) or xxxxxx-x xxxxxx-x
 # - TW bank code+acct:  (004|...|700|822)-xxxxxxxxxx.. (3-digit TW bank code + 10-14 digits)
 _TW_BANK_CODES = (
@@ -489,6 +490,7 @@ _RE_HK_TW_BANK_STRUCTURED = re.compile(
     rf"\d{{3}}-\d{{6}}-\d{{3}}|"
     rf"\d{{3}}-\d-\d{{6}}-\d|"
     rf"\d{{3}}-\d{{2}}-\d{{5,6}}-\d|"
+    rf"\d{{3}}-\d{{5}}-\d{{2}}|"
     rf"\d-\d{{10}}-\d|"
     rf"\d{{3}}-\d{{11}}|"
     rf"\d{{9}}-\d{{3}}|"
@@ -496,6 +498,14 @@ _RE_HK_TW_BANK_STRUCTURED = re.compile(
     rf"\d{{6}}-\d[ \t]+\d{{6}}-\d|"
     rf"(?:{_TW_BANK_CODES})-\d{{10,14}}"
     rf")(?![0-9A-Za-z\-])"
+)
+_RE_IBKR_ACCOUNT = re.compile(r"(?<![A-Za-z0-9])(U\d{7,8}|DU\d{6,8})(?![A-Za-z0-9])")
+_RE_BROKER_CONTEXT = re.compile(
+    r"(?:牛牛號|Moomoo\s*ID|富途(?:賬號|帳號|帳戶號碼?)|"
+    r"證券(?:賬號|帳號|帳戶號碼?|戶口)|交易(?:賬號|帳號|帳戶)|"
+    r"Broker(?:age)?\s*(?:Account|ID|No\.?))"
+    r"\s*[:：#]?\s*(\d[\d\-\s]{4,18}\d)",
+    re.IGNORECASE,
 )
 _RE_TAX_ID_CONTEXT = re.compile(
     r"(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b",
@@ -917,6 +927,32 @@ class PIIDetector:
                         source="regex",
                     )
                 )
+            for m in _RE_IBKR_ACCOUNT.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.94,
+                        source="regex",
+                    )
+                )
+            for m in _RE_BROKER_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                digits_only = re.sub(r"\D", "", val)
+                if 6 <= len(digits_only) <= 20:
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.start(1) + len(val),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.92,
+                            source="context",
+                        )
+                    )
             for m in _RE_TAX_ID_CONTEXT.finditer(text):
                 val = m.group(1)
                 if is_valid_tw_tax_id(val):

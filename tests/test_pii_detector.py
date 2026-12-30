@@ -254,6 +254,9 @@ def test_hk_tw_bank_account_patterns():
         "388-123-4-56789012",       # livi bank (3-3-1-8)
         "389-12345678901",          # Mox Bank (3-11)
         "888123456-789",            # ZA Bank (9-3)
+        "901-12345-67",             # Firstrade (3-5-2)
+        "U1234567",                 # IBKR live
+        "DU1234567",                # IBKR paper
         # TW standalone structured
         "0001234-0567890",          # Chunghwa Post 7-7
         "000123-4 056789-0",        # Chunghwa Post 6-1 6-1
@@ -265,12 +268,15 @@ def test_hk_tw_bank_account_patterns():
         found = [s.text for s in detector.detect_text(f"備註 {acct} 完") if s.category == PIICategory.FINANCIAL.value]
         assert acct in found, (acct, found)
 
-    # HK/TW statement context labels
+    # HK/TW statement & brokerage context labels
     for line, expected in [
         ("「自在理財」客戶號碼 01234512345678", "01234512345678"),
         ("Savings A/C: 588 123456 833", "588 123456 833"),
         ("戶口號碼：004123456789", "004123456789"),
         ("存簿帳號：00012340567890", "00012340567890"),
+        ("牛牛號：12345678", "12345678"),
+        ("Moomoo ID: 123456", "123456"),
+        ("富途賬號 87654321", "87654321"),
     ]:
         found = [s.text for s in detector.detect_text(line) if s.category == PIICategory.FINANCIAL.value]
         assert expected in found, (line, found)
