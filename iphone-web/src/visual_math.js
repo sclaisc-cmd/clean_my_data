@@ -143,6 +143,38 @@ export function computeSubBbox(line, start, end, imgW, imgH, padX = 3, padY = 2)
   }
   const s = Math.max(0, Math.min(start, text.length));
   const e = Math.max(s, Math.min(end, text.length));
+
+  // Use exact per-run bboxes when available (prevents stretching across table spacing).
+  if (Array.isArray(line.runs) && line.runs.length > 0) {
+    let ux1 = Infinity;
+    let uy1 = Infinity;
+    let ux2 = -Infinity;
+    let uy2 = -Infinity;
+    for (const run of line.runs) {
+      if (run.end <= s || run.start >= e) continue;
+      const runLen = Math.max(1, run.end - run.start);
+      const localS = Math.max(0, s - run.start);
+      const localE = Math.min(runLen, e - run.start);
+      const sliceText = run.text || text.slice(run.start, run.end);
+      const weights = [...sliceText].map(charWeight);
+      const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+      let leftW = 0;
+      let rightW = 0;
+      for (let i = 0; i < weights.length; i++) {
+        if (i < localS) leftW += weights[i];
+        if (i < localE) rightW += weights[i];
+      }
+      const rw = Math.max(1, run.bbox.x2 - run.bbox.x1);
+      ux1 = Math.min(ux1, run.bbox.x1 + rw * (leftW / totalW));
+      uy1 = Math.min(uy1, run.bbox.y1);
+      ux2 = Math.max(ux2, run.bbox.x1 + rw * (rightW / totalW));
+      uy2 = Math.max(uy2, run.bbox.y2);
+    }
+    if (ux1 < ux2 && uy1 < uy2) {
+      return clampDetectedBox(ux1 - padX, uy1 - padY, ux2 + padX, uy2 + padY, imgW, imgH);
+    }
+  }
+
   const weights = [...text].map(charWeight);
   const totalW = weights.reduce((a, b) => a + b, 0) || 1;
   let leftW = 0;
@@ -163,7 +195,7 @@ export function computeSubBbox(line, start, end, imgW, imgH, padX = 3, padY = 2)
 }
 
 /**
- * Group pdf.js getTextContent() items into pixel-space lines for PII detection.
+ * Group pdf.js getTextContent() items into pixel-space lines (split by column gaps) for PII detection.
  * transform = [a, b, c, d, e, f] (2D affine matrix from PDF user space to viewport pixels).
  */
 export function groupPdfTextItemsToLines(items, transformFn) {
@@ -211,30 +243,59 @@ export function groupPdfTextItemsToLines(items, transformFn) {
   const lines = [];
   for (const row of rows) {
     row.sort((a, b) => a.bbox.x1 - b.bbox.x1);
-    let text = "";
-    let bx1 = Infinity;
-    let by1 = Infinity;
-    let bx2 = -Infinity;
-    let by2 = -Infinity;
-    for (let i = 0; i < row.length; i++) {
-      const r = row[i];
-      if (i > 0) {
-        const prev = row[i - 1];
-        const gap = r.bbox.x1 - prev.bbox.x2;
-        const h = Math.max(4, prev.bbox.y2 - prev.bbox.y1);
-        if (gap > h * 0.25 && !text.endsWith(" ") && !r.text.startsWith(" ")) {
-          text += " ";
-        }
+
+    // Split row into separate column segments when horizontal gap is large (matches desktop app).
+    const segments = [[row[0]]];
+    for (let i = 1; i < row.length; i++) {
+      const prev = row[i - 1];
+      const cur = row[i];
+      const rowH = Math.max(4, prev.bbox.y2 - prev.bbox.y1);
+      const gap = cur.bbox.x1 - prev.bbox.x2;
+      if (gap <= Math.max(24, rowH * 3.0)) {
+        segments[segments.length - 1].push(cur);
+      } else {
+        segments.push([cur]);
       }
-      text += r.text;
-      bx1 = Math.min(bx1, r.bbox.x1);
-      by1 = Math.min(by1, r.bbox.y1);
-      bx2 = Math.max(bx2, r.bbox.x2);
-      by2 = Math.max(by2, r.bbox.y2);
     }
-    const trimmed = text.trim();
-    if (trimmed) {
-      lines.push({ text: trimmed, bbox: { x1: bx1, y1: by1, x2: bx2, y2: by2 } });
+
+    for (const seg of segments) {
+      let text = "";
+      let bx1 = Infinity;
+      let by1 = Infinity;
+      let bx2 = -Infinity;
+      let by2 = -Infinity;
+      const segRuns = [];
+      for (let i = 0; i < seg.length; i++) {
+        const r = seg[i];
+        if (i > 0) {
+          const prev = seg[i - 1];
+          const gap = r.bbox.x1 - prev.bbox.x2;
+          const h = Math.max(4, prev.bbox.y2 - prev.bbox.y1);
+          if (gap > h * 0.25 && !text.endsWith(" ") && !r.text.startsWith(" ")) {
+            text += " ";
+          }
+        }
+        const startIdx = text.length;
+        text += r.text;
+        segRuns.push({ start: startIdx, end: text.length, text: r.text, bbox: r.bbox });
+        bx1 = Math.min(bx1, r.bbox.x1);
+        by1 = Math.min(by1, r.bbox.y1);
+        bx2 = Math.max(bx2, r.bbox.x2);
+        by2 = Math.max(by2, r.bbox.y2);
+      }
+      const trimmed = text.trim();
+      if (!trimmed) continue;
+      const leading = text.indexOf(trimmed);
+      const adjustedRuns =
+        leading > 0
+          ? segRuns.map((sr) => ({
+              start: Math.max(0, sr.start - leading),
+              end: Math.max(0, sr.end - leading),
+              text: sr.text,
+              bbox: sr.bbox,
+            }))
+          : segRuns;
+      lines.push({ text: trimmed, bbox: { x1: bx1, y1: by1, x2: bx2, y2: by2 }, runs: adjustedRuns });
     }
   }
   return lines;
@@ -257,8 +318,8 @@ export function deduplicateBoxes(boxes, iouThreshold = 0.65) {
 export function detectDense2dCodeBlobs(rgba, width, height) {
   if (!rgba || !width || !height || width < 32 || height < 32) return [];
 
-  // Downscale very large images for speed & stable kernel sizing
-  const maxWork = 900;
+  // Downscale very large images for speed & stable kernel sizing (keep crisp for dense 2D codes)
+  const maxWork = 1200;
   const scale = Math.max(width, height) > maxWork ? maxWork / Math.max(width, height) : 1;
   const w = Math.max(1, Math.round(width * scale));
   const h = Math.max(1, Math.round(height * scale));
@@ -466,11 +527,11 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
 
     const totalPx = cw * ch;
     const ink = inkSum / totalPx;
-    if (ink < 0.24 || ink > 0.78) continue;
+    if (ink < 0.20 || ink > 0.82) continue;
     const qMin = Math.min(q0 / Math.max(1, c0), q1 / Math.max(1, c1), q2 / Math.max(1, c2), q3 / Math.max(1, c3));
-    if (qMin < 0.20) continue;
+    if (qMin < 0.16) continue;
     if (satSum / totalPx > 35) continue;
-    if (hxDiff / Math.max(1, hxCnt) < 0.20 || vyDiff / Math.max(1, vyCnt) < 0.20) continue;
+    if (hxDiff / Math.max(1, hxCnt) < 0.15 || vyDiff / Math.max(1, vyCnt) < 0.15) continue;
 
     // Quiet zone check outside the dilated component
     const ring = Math.max(3, Math.round(Math.min(cw, ch) * 0.1));

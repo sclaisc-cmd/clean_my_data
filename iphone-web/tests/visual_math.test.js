@@ -102,6 +102,20 @@ describe("visual math helpers", () => {
     assert.equal(deduped.length, 1);
   });
 
+  it("splits wide table columns into separate PDF line segments", () => {
+    const items = [
+      { str: "AK HSE", transform: [10, 0, 0, 10, 40, 700], width: 45, height: 10 },
+      { str: "月結單日期", transform: [10, 0, 0, 10, 320, 700], width: 55, height: 10 },
+      { str: "2026/06/30", transform: [10, 0, 0, 10, 385, 700], width: 60, height: 10 },
+    ];
+    const lines = groupPdfTextItemsToLines(items, (x, y) => [x * 2, (800 - y) * 2]);
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].text, "AK HSE");
+    assert.ok(lines[0].bbox.x2 <= 175, `left column should not stretch right, got x2=${lines[0].bbox.x2}`);
+    assert.equal(lines[1].text, "月結單日期 2026/06/30");
+    assert.ok(lines[1].bbox.x1 >= 635, `right column should start at x=640, got x1=${lines[1].bbox.x1}`);
+  });
+
   it("detects tiny dense monochrome 2D code blobs and ignores colored squares", () => {
     const w = 600;
     const h = 520;
