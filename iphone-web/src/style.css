@@ -150,6 +150,32 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 }
 .dz-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
 .dz-sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.paste-zone {
+  margin: 14px auto 0;
+  max-width: 320px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--elev);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  outline: none;
+  caret-color: transparent;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.paste-zone:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  pointer-events: none;
+}
+.paste-zone:focus {
+  border-color: var(--accent);
+  color: var(--text);
+}
 
 .canvas-wrap {
   background: #000;
