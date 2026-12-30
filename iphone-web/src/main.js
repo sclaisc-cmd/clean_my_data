@@ -2,6 +2,8 @@
 import { CATEGORIES } from "./categories.js";
 import { redactText, restoreText } from "./detector.js";
 import { initImageEditor } from "./image_editor.js";
+import { initBatchEditor } from "./batch_editor.js";
+import { parseKeywordRules } from "./keyword_rules.js";
 import { initPdfEditor } from "./pdf_editor.js";
 
 const SAMPLE_TEXT =
@@ -30,6 +32,7 @@ const tabSections = {
   text: document.getElementById("tab-text"),
   image: document.getElementById("tab-image"),
   pdf: document.getElementById("tab-pdf"),
+  batch: document.getElementById("tab-batch"),
 };
 
 tabBtns.forEach((btn) => {
@@ -116,11 +119,17 @@ function renderCategoryChips() {
   }
 }
 
+const textManualOnly = document.getElementById("text-manual-only");
+const textCaseSensitive = document.getElementById("text-case-sensitive");
+
+function parseRules() {
+  return parseKeywordRules(customKwInput.value, {
+    caseSensitive: Boolean(textCaseSensitive?.checked),
+  });
+}
+
 function parseKeywords() {
-  return customKwInput.value
-    .split(/[\n,，、;；]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return parseRules().map((r) => r.keyword);
 }
 
 function renderMappings(allMappings, currentMappings) {
@@ -174,8 +183,14 @@ function runRedact(notify = true) {
     return;
   }
 
-  const customKeywords = parseKeywords();
-  const baseOpts = { categories: new Set(selectedCategories), customKeywords, lang };
+  const customRules = parseRules();
+  const baseOpts = {
+    categories: new Set(selectedCategories),
+    customRules,
+    caseSensitive: Boolean(textCaseSensitive?.checked),
+    manualOnly: Boolean(textManualOnly?.checked),
+    lang,
+  };
   const full = redactText(source, baseOpts);
   const res =
     excludedOriginals.size > 0
@@ -273,12 +288,25 @@ document.getElementById("btn-copy-restore").addEventListener("click", () => {
   copyText(restoreOutput.value, "已複製還原結果");
 });
 
+textManualOnly?.addEventListener("change", () => {
+  if (textInput.value.trim()) runRedact(false);
+});
+textCaseSensitive?.addEventListener("change", () => {
+  if (textInput.value.trim()) runRedact(false);
+});
+
 // Initialize
 renderCategoryChips();
 initImageEditor(showToast);
 initPdfEditor(showToast, () => ({
   categories: new Set(selectedCategories),
-  customKeywords: parseKeywords(),
+  customRules: parseRules(),
+  caseSensitive: Boolean(textCaseSensitive?.checked),
+  manualOnly: Boolean(textManualOnly?.checked),
+}));
+initBatchEditor(showToast, () => ({
+  categories: new Set(selectedCategories),
+  lang,
 }));
 
 if ("serviceWorker" in navigator) {

@@ -6,6 +6,7 @@
  *    every other occurrence of that same name in the text is redacted too ("propagation").
  */
 import { CATEGORY_LOOKUP } from "./categories.js";
+import { parseKeywordRules } from "./keyword_rules.js";
 import { isValidCnId, isValidHkId, isValidLuhn, isValidTwId, isValidTwTaxId } from "./validators.js";
 
 // ---------------------------------------------------------------------------
@@ -307,17 +308,24 @@ export const DEFAULT_TEXT_CATEGORIES = [
 // ---------------------------------------------------------------------------
 export function detectText(text, opts = {}) {
   if (!text) return [];
-  const enabled = opts.categories ?? new Set(DEFAULT_TEXT_CATEGORIES);
+  const manualOnly = Boolean(opts.manualOnly);
+  const caseSensitive = Boolean(opts.caseSensitive);
+  const enabled = manualOnly
+    ? new Set(["CUSTOM"])
+    : opts.categories ?? new Set(DEFAULT_TEXT_CATEGORIES);
   const spans = [];
   const push = (start, end, category, value, confidence, source) =>
     spans.push({ start, end, category, text: value, confidence, source });
 
-  // 1. Custom keywords
-  if (enabled.has("CUSTOM") && opts.customKeywords?.length) {
-    for (const kw of opts.customKeywords) {
-      const clean = String(kw).trim();
-      if (!clean) continue;
-      for (const m of text.matchAll(new RegExp(escapeRegExp(clean), "gi"))) {
+  // 1. Custom keywords & mapped rules (highest priority, longest first)
+  if (enabled.has("CUSTOM") && (opts.customKeywords?.length || opts.customRules?.length)) {
+    const rules = parseKeywordRules(
+      [...(opts.customKeywords ?? []), ...(opts.customRules ?? [])],
+      { caseSensitive },
+    );
+    const flags = caseSensitive ? "g" : "gi";
+    for (const rule of rules) {
+      for (const m of text.matchAll(new RegExp(escapeRegExp(rule.keyword), flags))) {
         push(m.index, m.index + m[0].length, "CUSTOM", m[0], 1.0, "custom");
       }
     }
@@ -505,23 +513,54 @@ export function detectText(text, opts = {}) {
 // Reversible redaction
 // ---------------------------------------------------------------------------
 export function redactText(text, opts = {}) {
+  const caseSensitive = Boolean(opts.caseSensitive);
   const spans = detectText(text, opts);
   const excluded = new Set([...(opts.excludedOriginals ?? [])].map((s) => String(s).trim()).filter(Boolean));
   const filtered = spans.filter((s) => !excluded.has(s.text.trim()));
-  if (filtered.length === 0) return { redacted: text, mappings: [] };
+  const existingMappings = Array.isArray(opts.existingMappings) ? opts.existingMappings : [];
+  if (filtered.length === 0) {
+    return { redacted: text, mappings: existingMappings.map((m) => ({ ...m, spans: [...(m.spans ?? [])] })) };
+  }
+
+  const rules = parseKeywordRules(
+    [...(opts.customKeywords ?? []), ...(opts.customRules ?? [])],
+    { caseSensitive },
+  );
+  const replacementMap = new Map();
+  for (const r of rules) {
+    if (r.replacement) {
+      replacementMap.set(caseSensitive ? r.keyword : r.keyword.toLowerCase(), r.replacement);
+    }
+  }
 
   const useEn = opts.lang === "en";
   const counters = {};
   const info = new Map();
+  for (const m of existingMappings) {
+    const key = `${m.category}\u0000${String(m.original).trim()}`;
+    info.set(key, { ...m, spans: [...(m.spans ?? [])] });
+    counters[m.category] = (counters[m.category] ?? 0) + 1;
+  }
 
   for (const sp of filtered) {
     const key = `${sp.category}\u0000${sp.text.trim()}`;
     let entry = info.get(key);
     if (!entry) {
       const meta = CATEGORY_LOOKUP[sp.category];
-      counters[sp.category] = (counters[sp.category] ?? 0) + 1;
+      const lk = caseSensitive ? sp.text.trim() : sp.text.trim().toLowerCase();
+      const customPh = sp.category === "CUSTOM" ? replacementMap.get(lk) : null;
+      let placeholder = customPh;
+      if (!placeholder) {
+        counters[sp.category] = (counters[sp.category] ?? 0) + 1;
+        placeholder = `[${useEn ? meta.tagEn : meta.tag}_${counters[sp.category]}]`;
+        const used = new Set([...info.values()].map((v) => v.placeholder));
+        while (used.has(placeholder)) {
+          counters[sp.category]++;
+          placeholder = `[${useEn ? meta.tagEn : meta.tag}_${counters[sp.category]}]`;
+        }
+      }
       entry = {
-        placeholder: `[${useEn ? meta.tagEn : meta.tag}_${counters[sp.category]}]`,
+        placeholder,
         original: sp.text,
         category: sp.category,
         label: useEn ? meta.labelEn : meta.label,
@@ -547,11 +586,14 @@ export function redactText(text, opts = {}) {
 
 export function restoreText(text, mappings) {
   if (!text || !mappings || mappings.length === 0) return text;
-  // Longest placeholder first so [姓名_1] never clobbers [姓名_10].
-  const ordered = [...mappings].sort((a, b) => String(b.placeholder).length - String(a.placeholder).length);
-  let restored = text;
-  for (const m of ordered) {
-    if (m.placeholder) restored = restored.split(m.placeholder).join(m.original);
+  const phToOrig = new Map();
+  for (const m of mappings) {
+    const ph = String(m?.placeholder ?? "");
+    if (ph && !phToOrig.has(ph)) phToOrig.set(ph, String(m?.original ?? ""));
   }
-  return restored;
+  if (phToOrig.size === 0) return text;
+  // Single-pass longest-first alternation prevents prefix collisions and A<->B swap clobbering.
+  const ordered = [...phToOrig.keys()].sort((a, b) => b.length - a.length);
+  const re = new RegExp(ordered.map(escapeRegExp).join("|"), "g");
+  return text.replace(re, (match) => phToOrig.get(match) ?? match);
 }

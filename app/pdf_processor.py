@@ -68,11 +68,17 @@ def analyze_pdf(
     categories: set[str] | None = None,
     custom_keywords: list[str] | None = None,
     dpi: int = 150,
+    custom_rules: list[dict | object] | None = None,
+    case_sensitive: bool = False,
+    manual_only: bool = False,
 ) -> PDFAnalyzeResponse:
     """Analyze every page of a PDF (native text or OCR fallback + visual detectors) in RAM."""
-    enabled = categories if categories is not None else {
-        c_id for c_id, meta in CATEGORY_LOOKUP.items() if "pdf" in meta["applies_to"]
-    }
+    if manual_only:
+        enabled = {PIICategory.CUSTOM.value}
+    else:
+        enabled = categories if categories is not None else {
+            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "pdf" in meta["applies_to"]
+        }
     scale = dpi / 72.0
 
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
@@ -111,11 +117,14 @@ def analyze_pdf(
                 img_h=pix.height,
                 categories=enabled,
                 custom_keywords=custom_keywords,
+                custom_rules=custom_rules,
+                case_sensitive=case_sensitive,
+                manual_only=manual_only,
             )
 
-            if PIICategory.FACE.value in enabled:
+            if not manual_only and PIICategory.FACE.value in enabled:
                 detections.extend(_VISUAL.detect_faces(img_bgr))
-            if PIICategory.BARCODE_QR.value in enabled:
+            if not manual_only and PIICategory.BARCODE_QR.value in enabled:
                 detections.extend(_VISUAL.detect_barcodes_and_qr(img_bgr))
 
             detections = deduplicate_boxes(detections)

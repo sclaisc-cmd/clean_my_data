@@ -158,4 +158,30 @@ describe("redact / restore", () => {
     ];
     assert.equal(restoreText("[姓名_10] 與 [姓名_1]", mappings), "B 與 A");
   });
+
+  it("supports custom replacement aliases, longest-first, caseSensitive, manualOnly, and swap-safe restore", () => {
+    const src = "陳大明有限公司 聯絡陳大明，電話 0912-345-678，Secret 與 secret";
+    const { redacted, mappings } = redactText(src, {
+      customRules: [
+        { keyword: "陳大明", replacement: "客戶A" },
+        { keyword: "陳大明有限公司", replacement: "[公司_1]" },
+        { keyword: "Secret", replacement: "[SEC]" },
+      ],
+      caseSensitive: true,
+      manualOnly: true,
+    });
+    assert.ok(redacted.includes("[公司_1]"));
+    assert.ok(redacted.includes("客戶A"));
+    assert.ok(redacted.includes("0912-345-678")); // auto PII disabled in manualOnly mode
+    assert.ok(redacted.includes("[SEC]"));
+    assert.ok(redacted.includes("secret")); // case-sensitive preserved lowercase
+    assert.equal(restoreText(redacted, mappings), src);
+
+    // Single-pass swap safety: A <-> B must not overwrite each other
+    const swapped = restoreText("A and B", [
+      { placeholder: "A", original: "B" },
+      { placeholder: "B", original: "A" },
+    ]);
+    assert.equal(swapped, "B and A");
+  });
 });

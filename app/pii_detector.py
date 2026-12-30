@@ -124,6 +124,16 @@ def is_valid_tw_tax_id(raw: str) -> bool:
     return False
 
 
+def is_valid_iban(raw: str) -> bool:
+    """Validate IBAN via ISO 13616 mod-97 check."""
+    value = re.sub(r"[\s-]", "", raw).upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", value):
+        return False
+    rearranged = value[4:] + value[:4]
+    expanded = "".join(str(ord(ch) - ord("A") + 10) if ch.isalpha() else ch for ch in rearranged)
+    return int(expanded) % 97 == 1
+
+
 # ---------------------------------------------------------------------------
 # Chinese surname & stopword sets for high-precision NAME detection
 # ---------------------------------------------------------------------------
@@ -168,7 +178,11 @@ _RE_TW_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z][1289ABCD](?:\s?\d){8})(?![A-Za-z
 _RE_HK_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,2}\d{6}\s*\(?[0-9A]\)?)(?![A-Za-z0-9])")
 _RE_CN_ID = re.compile(r"(?<![0-9])([1-8]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![0-9A-Za-z])")
 _RE_PASSPORT_NHI = re.compile(
-    r"(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14})",
+    r"(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14}|\d{4}\s\d{4}\s\d{4})",
+    re.IGNORECASE,
+)
+_RE_HK_BRN = re.compile(
+    r"(?:商業登記證?(?:號碼?)?|BRN|BR\s*No\.?|Business\s*Registration(?:\s*No\.?)?)\s*[:：#]?\s*(\d{8}(?:-\d{3})?)",
     re.IGNORECASE,
 )
 
@@ -176,8 +190,9 @@ _RE_TW_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3
 _RE_TW_LANDLINE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|\(?0[2-8]\d?\)?[-\s]?)\d{3,4}[-\s]?\d{4})(?![0-9A-Za-z])")
 _RE_CN_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4})(?![0-9A-Za-z])")
 _RE_HK_PHONE = re.compile(r"(?<![0-9A-Za-z])(\+?852[-\s]?[2356789]\d{3}[-\s]?\d{4})(?![0-9A-Za-z])")
+_RE_HK_LOCAL_PHONE = re.compile(r"(?<![0-9A-Za-z./\-])([2356789]\d{3}[-\s]\d{4})(?![0-9A-Za-z./\-])")
 _RE_PHONE_CONTEXT = re.compile(
-    r"(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)",
+    r"(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax|WhatsApp)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)",
     re.IGNORECASE,
 )
 
@@ -354,6 +369,25 @@ _RE_TAX_ID_CONTEXT = re.compile(
     r"(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b",
     re.IGNORECASE,
 )
+_RE_FPS_CONTEXT = re.compile(
+    r"(?:FPS(?:\s*ID)?|轉數快(?:識別碼)?)\s*[:：#]?\s*([A-Za-z0-9._%+\-@]{6,40})",
+    re.IGNORECASE,
+)
+_RE_IBAN = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9])")
+_RE_SWIFT_CONTEXT = re.compile(
+    r"(?:SWIFT(?:\s*Code)?|BIC)\s*[:：#]?\s*([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b",
+    re.IGNORECASE,
+)
+_ORG_STOPWORDS = {
+    "本公司", "該公司", "貴公司", "此公司", "母公司", "子公司", "這家公司", "某公司",
+    "有限公司", "股份有限公司", "集團", "集團有限公司", "控股集團",
+}
+_RE_ORG_CJK = re.compile(
+    r"(?<![\u4e00-\u9fff])([\u4e00-\u9fffA-Za-z0-9&（）()]{2,20}(?:股份有限公司|有限公司|控股集團|集團有限公司|集團))"
+)
+_RE_ORG_EN = re.compile(
+    r"(?<![A-Za-z])([A-Z][A-Za-z0-9&.'\-]*(?:[ \t]+[A-Z][A-Za-z0-9&.'\-]*){0,4}[ \t]+(?:Limited|Ltd\.?|Inc\.?|Corp\.?|Corporation|LLC|LLP|Holdings|Group))(?!\w)"
+)
 
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
     (re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}\b"), 0.99, "regex"),
@@ -406,6 +440,7 @@ _CATEGORY_PRIORITY: dict[str, int] = {
     PIICategory.PHONE.value: 85,
     PIICategory.ADDRESS.value: 82,
     PIICategory.BIRTHDATE.value: 78,
+    PIICategory.ORG.value: 76,
     PIICategory.NAME.value: 72,
 }
 
@@ -434,6 +469,119 @@ def _resolve_overlaps(spans: list[TextSpan]) -> list[TextSpan]:
     return kept
 
 
+def parse_custom_keyword_rules(
+    raw_text: str | None = None,
+    custom_keywords: list[str] | None = None,
+    custom_rules: list[dict | object] | None = None,
+    case_sensitive: bool = False,
+) -> list[dict]:
+    """Normalize pasted text, CSV/TXT lines, legacy keyword lists, and rule dicts into sorted rules.
+
+    Each returned rule is ``{"keyword": str, "replacement": str | None, "group": str}``.
+    Sorted longest keyword first so more specific terms match before shorter substrings.
+    """
+    import csv
+    import io
+
+    collected: list[dict] = []
+
+    def _add(kw: str, repl: str | None = None, group: str = "") -> None:
+        k = (kw or "").strip()
+        if not k:
+            return
+        r = (repl or "").strip() or None
+        g = (group or "").strip()
+        collected.append({"keyword": k, "replacement": r, "group": g})
+
+    def _parse_single_token(token: str) -> None:
+        t = token.strip()
+        if not t:
+            return
+        m = re.match(r"^(.+?)\s*(?:=>|->|：)\s*(.+)$", t)
+        if m:
+            _add(m.group(1), m.group(2))
+        else:
+            _add(t, None)
+
+    def _parse_raw_block(text: str) -> None:
+        if not text or not text.strip():
+            return
+        for idx, raw_line in enumerate(text.splitlines()):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            # Arrow or fullwidth colon mapping line (takes priority over CSV splitting)
+            if "=>" in line or "->" in line or "：" in line:
+                m = re.match(r"^(.+?)\s*(?:=>|->|：)\s*(.*)$", line)
+                if m:
+                    _add(m.group(1), m.group(2) or None)
+                    continue
+            # CSV two-column line (e.g. `keyword,replacement` or `"A, B",alias`)
+            if "," in line and "，" not in line and "、" not in line and ";" not in line and "；" not in line:
+                try:
+                    row = next(csv.reader(io.StringIO(line)))
+                except Exception:
+                    row = [line]
+                if len(row) == 2:
+                    c0, c1 = row[0].strip(), row[1].strip()
+                    if idx == 0 and c0.lower() in {"keyword", "term", "關鍵字", "原始詞"} and c1.lower() in {
+                        "replacement",
+                        "placeholder",
+                        "alias",
+                        "代號",
+                        "替換代號",
+                        "替換詞",
+                    }:
+                        continue
+                    _add(c0, c1 or None)
+                    continue
+                if len(row) == 3:
+                    c0, c1, c2 = row[0].strip(), row[1].strip(), row[2].strip()
+                    if idx == 0 and c0.lower() in {"keyword", "term", "關鍵字", "原始詞"}:
+                        continue
+                    _add(c0, c1 or None, c2)
+                    continue
+            # Plain list separated by commas/semicolons
+            for part in re.split(r"[,，、;；]+", line):
+                _parse_single_token(part)
+
+    if raw_text:
+        _parse_raw_block(raw_text)
+
+    if custom_keywords:
+        for item in custom_keywords:
+            if item is not None:
+                _parse_single_token(str(item))
+
+    if custom_rules:
+        for rule in custom_rules:
+            if isinstance(rule, dict):
+                _add(str(rule.get("keyword", "")), rule.get("replacement"), str(rule.get("group", "")))
+            else:
+                _add(
+                    str(getattr(rule, "keyword", "")),
+                    getattr(rule, "replacement", None),
+                    str(getattr(rule, "group", "")),
+                )
+
+    # Deduplicate (keep latest replacement when same key appears again)
+    dedup: dict[str, dict] = {}
+    for item in collected:
+        norm_key = item["keyword"] if case_sensitive else item["keyword"].lower()
+        existing = dedup.get(norm_key)
+        if existing is None:
+            dedup[norm_key] = item
+        else:
+            if item["replacement"]:
+                existing["replacement"] = item["replacement"]
+            if item["group"]:
+                existing["group"] = item["group"]
+
+    result = list(dedup.values())
+    result.sort(key=lambda r: len(r["keyword"]), reverse=True)
+    return result
+
+
 class PIIDetector:
     """Detects PII entities in Chinese/English text and performs reversible placeholder redaction."""
 
@@ -442,22 +590,32 @@ class PIIDetector:
         text: str,
         categories: set[str] | None = None,
         custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
+        case_sensitive: bool = False,
+        manual_only: bool = False,
     ) -> list[TextSpan]:
         if not text:
             return []
 
-        enabled = categories if categories is not None else {
-            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "text" in meta["applies_to"]
-        }
+        if manual_only:
+            enabled = {PIICategory.CUSTOM.value}
+        else:
+            enabled = categories if categories is not None else {
+                c_id for c_id, meta in CATEGORY_LOOKUP.items() if "text" in meta["applies_to"]
+            }
         spans: list[TextSpan] = []
 
-        # 1. Custom keywords (highest priority)
-        if PIICategory.CUSTOM.value in enabled and custom_keywords:
-            for kw in custom_keywords:
-                kw_clean = kw.strip()
-                if not kw_clean:
-                    continue
-                for m in re.finditer(re.escape(kw_clean), text, re.IGNORECASE):
+        # 1. Custom keywords & mapped rules (highest priority, longest first)
+        if PIICategory.CUSTOM.value in enabled and (custom_keywords or custom_rules):
+            rules = parse_custom_keyword_rules(
+                custom_keywords=custom_keywords,
+                custom_rules=custom_rules,
+                case_sensitive=case_sensitive,
+            )
+            flags = 0 if case_sensitive else re.IGNORECASE
+            for rule in rules:
+                kw_clean = rule["keyword"]
+                for m in re.finditer(re.escape(kw_clean), text, flags):
                     spans.append(
                         TextSpan(
                             start=m.start(),
@@ -574,6 +732,17 @@ class PIIDetector:
                         source="context",
                     )
                 )
+            for m in _RE_HK_BRN.finditer(text):
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ID_NUMBER.value,
+                        text=m.group(1),
+                        confidence=0.92,
+                        source="context",
+                    )
+                )
 
         # 5. Financial (Luhn cards, context bank accounts, context TW tax ID)
         if PIICategory.FINANCIAL.value in enabled:
@@ -617,12 +786,50 @@ class PIIDetector:
                             source="checksum",
                         )
                     )
+            for m in _RE_FPS_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.start(1) + len(val),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.91,
+                        source="context",
+                    )
+                )
+            for m in _RE_IBAN.finditer(text):
+                val = m.group(1)
+                if is_valid_iban(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.97,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_SWIFT_CONTEXT.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.90,
+                        source="context",
+                    )
+                )
 
         # 6. Phone numbers
         if PIICategory.PHONE.value in enabled:
             for pat, conf, src in [
                 (_RE_TW_MOBILE, 0.96, "regex"),
                 (_RE_HK_PHONE, 0.94, "regex"),
+                (_RE_HK_LOCAL_PHONE, 0.87, "regex"),
                 (_RE_CN_MOBILE, 0.93, "regex"),
                 (_RE_TW_LANDLINE, 0.90, "regex"),
                 (_RE_PHONE_CONTEXT, 0.91, "context"),
@@ -782,6 +989,37 @@ class PIIDetector:
                 except Exception:
                     pass
 
+        # 10. Organizations / Companies (ORG)
+        if PIICategory.ORG.value in enabled:
+            for m in _RE_ORG_CJK.finditer(text):
+                val = m.group(1).strip()
+                if val in _ORG_STOPWORDS or len(val) < 4:
+                    continue
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ORG.value,
+                        text=val,
+                        confidence=0.86,
+                        source="regex",
+                    )
+                )
+            for m in _RE_ORG_EN.finditer(text):
+                val = m.group(1).strip()
+                if len(val) < 5:
+                    continue
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ORG.value,
+                        text=val,
+                        confidence=0.84,
+                        source="regex",
+                    )
+                )
+
         return _resolve_overlaps(spans)
 
     def redact_text(
@@ -789,19 +1027,60 @@ class PIIDetector:
         text: str,
         categories: set[str] | None = None,
         custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
         excluded_originals: set[str] | None = None,
         lang: str = "zh",
+        case_sensitive: bool = False,
+        manual_only: bool = False,
+        existing_mappings: list[dict] | None = None,
     ) -> tuple[str, list[dict]]:
         """Replace detected PII with deterministic placeholders and return mapping list."""
-        spans = self.detect_text(text, categories=categories, custom_keywords=custom_keywords)
+        spans = self.detect_text(
+            text,
+            categories=categories,
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+            manual_only=manual_only,
+        )
         excluded = {item.strip() for item in (excluded_originals or set()) if item.strip()}
 
         filtered_spans = [s for s in spans if s.text.strip() not in excluded]
         if not filtered_spans:
-            return text, []
+            return text, list(existing_mappings) if existing_mappings else []
+
+        # Map custom keyword -> custom replacement
+        rules = parse_custom_keyword_rules(
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+        )
+        replacement_map: dict[str, str] = {}
+        for r in rules:
+            if r["replacement"]:
+                key = r["keyword"] if case_sensitive else r["keyword"].lower()
+                replacement_map[key] = r["replacement"]
 
         category_counters: dict[str, int] = {}
         original_to_info: dict[tuple[str, str], dict] = {}
+        if existing_mappings:
+            for item in existing_mappings:
+                cat = str(item.get("category", ""))
+                orig = str(item.get("original", ""))
+                ph = str(item.get("placeholder", ""))
+                if not cat or not orig:
+                    continue
+                norm_key = (cat, orig.strip())
+                original_to_info[norm_key] = {
+                    "placeholder": ph,
+                    "original": orig,
+                    "category": cat,
+                    "label": str(item.get("label", cat)),
+                    "count": int(item.get("count", 0)),
+                    "spans": list(item.get("spans", [])),
+                }
+                category_counters[cat] = category_counters.get(cat, 0) + 1
+
         use_en = lang == "en"
 
         # Assign placeholders deterministically by first appearance
@@ -811,8 +1090,19 @@ class PIIDetector:
                 meta = CATEGORY_LOOKUP.get(sp.category, {})
                 tag = meta.get("placeholder_tag_en" if use_en else "placeholder_tag", sp.category)
                 label = meta.get("label_en" if use_en else "label", sp.category)
-                category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
-                placeholder = f"[{tag}_{category_counters[sp.category]}]"
+                custom_ph = None
+                if sp.category == PIICategory.CUSTOM.value:
+                    lk = sp.text.strip() if case_sensitive else sp.text.strip().lower()
+                    custom_ph = replacement_map.get(lk)
+                if custom_ph:
+                    placeholder = custom_ph
+                else:
+                    category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
+                    placeholder = f"[{tag}_{category_counters[sp.category]}]"
+                    used_phs = {v["placeholder"] for v in original_to_info.values()}
+                    while placeholder in used_phs:
+                        category_counters[sp.category] += 1
+                        placeholder = f"[{tag}_{category_counters[sp.category]}]"
                 original_to_info[norm_key] = {
                     "placeholder": placeholder,
                     "original": sp.text,
@@ -825,7 +1115,7 @@ class PIIDetector:
             info["count"] += 1
             info["spans"].append({"start": sp.start, "end": sp.end})
 
-        # Build redacted output in reverse span order
+        # Build redacted output
         parts: list[str] = []
         cursor = 0
         for sp in filtered_spans:
@@ -839,19 +1129,75 @@ class PIIDetector:
 
     @staticmethod
     def restore_text(text: str, mappings: list[dict]) -> str:
-        """Restore placeholders back to original sensitive values."""
+        """Restore placeholders back to original values in a single pass (collision-safe)."""
         if not text or not mappings:
             return text
-        restored = text
-        # Sort longest placeholder first to prevent prefix collisions ([姓名_1] vs [姓名_10])
-        ordered = sorted(
-            mappings,
-            key=lambda m: len(str(m.get("placeholder", ""))),
-            reverse=True,
-        )
-        for item in ordered:
+        ph_to_orig: dict[str, str] = {}
+        for item in mappings:
             ph = str(item.get("placeholder", ""))
             orig = str(item.get("original", ""))
-            if ph:
-                restored = restored.replace(ph, orig)
-        return restored
+            if ph and ph not in ph_to_orig:
+                ph_to_orig[ph] = orig
+        if not ph_to_orig:
+            return text
+        # Longest placeholder first so [姓名_10] beats [姓名_1] and swaps never overwrite each other
+        ordered_phs = sorted(ph_to_orig.keys(), key=len, reverse=True)
+        pattern = re.compile("|".join(re.escape(ph) for ph in ordered_phs))
+        return pattern.sub(lambda m: ph_to_orig[m.group(0)], text)
+
+    def audit_redacted_text(
+        self,
+        redacted_text: str,
+        mappings: list[dict] | None = None,
+        categories: set[str] | None = None,
+        custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
+        excluded_originals: set[str] | None = None,
+        case_sensitive: bool = False,
+        manual_only: bool = False,
+    ) -> dict:
+        """Secondary scan over redacted output to detect any residual sensitive values.
+
+        Masks placeholders first so replacement tokens (e.g. [姓名_1] or custom aliases)
+        are never falsely flagged as residual PII.
+        """
+        from app.security_audit import mask_sample
+
+        if not redacted_text:
+            return {"passed": True, "residual_pii_count": 0, "residual_samples": [], "warnings": []}
+
+        scrubbed = redacted_text
+        if mappings:
+            phs = sorted(
+                {str(m.get("placeholder", "")) for m in mappings if str(m.get("placeholder", ""))},
+                key=len,
+                reverse=True,
+            )
+            if phs:
+                ph_re = re.compile("|".join(re.escape(ph) for ph in phs))
+                scrubbed = ph_re.sub(lambda m: "□" * len(m.group(0)), scrubbed)
+
+        spans = self.detect_text(
+            scrubbed,
+            categories=categories,
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+            manual_only=manual_only,
+        )
+        excluded = {item.strip() for item in (excluded_originals or set()) if item.strip()}
+        # Only report genuinely residual items (not placeholders or intentionally excluded values)
+        residuals = [
+            s for s in spans
+            if "□" not in s.text and s.text.strip() not in excluded
+        ]
+        samples = [mask_sample(s.text) for s in residuals[:3]]
+        warnings: list[str] = []
+        if residuals:
+            warnings.append(f"二次掃描仍發現 {len(residuals)} 處疑似殘留敏感資訊，請人工複核。")
+        return {
+            "passed": len(residuals) == 0,
+            "residual_pii_count": len(residuals),
+            "residual_samples": samples,
+            "warnings": warnings,
+        }

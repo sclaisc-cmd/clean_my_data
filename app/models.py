@@ -14,6 +14,7 @@ class PIICategory(str, Enum):
     EMAIL = "EMAIL"
     ADDRESS = "ADDRESS"
     NAME = "NAME"
+    ORG = "ORG"
     FINANCIAL = "FINANCIAL"
     SECRET = "SECRET"
     BIRTHDATE = "BIRTHDATE"
@@ -71,6 +72,16 @@ CATEGORY_META: list[dict] = [
         "placeholder_tag": "姓名",
         "placeholder_tag_en": "NAME",
         "color": "#3b82f6",
+        "default_enabled": True,
+        "applies_to": ["text", "image", "pdf"],
+    },
+    {
+        "id": PIICategory.ORG.value,
+        "label": "公司／機構",
+        "label_en": "Organization",
+        "placeholder_tag": "機構",
+        "placeholder_tag_en": "ORG",
+        "color": "#84cc16",
         "default_enabled": True,
         "applies_to": ["text", "image", "pdf"],
     },
@@ -171,12 +182,21 @@ class DetectionBox(BaseModel):
     enabled: bool = True
 
 
+class CustomKeywordRule(BaseModel):
+    keyword: str
+    replacement: str | None = None
+    group: str = ""
+
+
 class TextRedactRequest(BaseModel):
     text: str
     categories: list[str] | None = None
     custom_keywords: list[str] = Field(default_factory=list)
+    custom_rules: list[CustomKeywordRule] = Field(default_factory=list)
     excluded_originals: list[str] = Field(default_factory=list)
     lang: Literal["zh", "en"] = "zh"
+    case_sensitive: bool = False
+    manual_only: bool = False
 
 
 class TextMapping(BaseModel):
@@ -188,9 +208,21 @@ class TextMapping(BaseModel):
     spans: list[dict] = Field(default_factory=list)
 
 
+class SecurityAudit(BaseModel):
+    passed: bool = True
+    style_warning: str | None = None
+    residual_pii_count: int = 0
+    residual_samples: list[str] = Field(default_factory=list)
+    exif_stripped: bool | None = None
+    residual_text_chars: int | None = None
+    metadata_cleared: bool | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
 class TextRedactResponse(BaseModel):
     redacted_text: str
     mappings: list[TextMapping]
+    audit: SecurityAudit | None = None
 
 
 class TextRestoreRequest(BaseModel):
@@ -236,3 +268,22 @@ class PDFRedactRequest(BaseModel):
     color: str = "#111827"
     blur_strength: int = Field(default=25, ge=3, le=99)
     mosaic_size: int = Field(default=12, ge=4, le=64)
+
+
+class BatchFileResult(BaseModel):
+    file_id: str
+    filename: str
+    redacted_filename: str
+    kind: Literal["text", "pdf", "image"]
+    hit_count: int = 0
+    size_bytes: int = 0
+    audit: SecurityAudit | None = None
+    error: str | None = None
+
+
+class BatchRedactResponse(BaseModel):
+    batch_id: str
+    files: list[BatchFileResult]
+    mappings: list[TextMapping]
+    total_hits: int = 0
+    audit_summary: dict = Field(default_factory=dict)
