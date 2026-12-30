@@ -275,85 +275,183 @@ def _token_alternatives() -> str:
     return "|".join(re.escape(p) for p in parts)
 
 
+# Common HK & TW districts / cities (English & Chinese)
+_HK_TW_DISTRICTS_EN = [
+    # Hong Kong Island
+    "CAUSEWAY BAY", "QUARRY BAY", "SAI WAN HO", "SHAU KEI WAN", "SIU SAI WAN",
+    "NORTH POINT", "FORTRESS HILL", "HAPPY VALLEY", "KENNEDY TOWN", "SHEUNG WAN",
+    "SAI YING PUN", "POK FU LAM", "MID-LEVELS", "ABERDEEN", "AP LEI CHAU",
+    "WONG CHUK HANG", "REPULSE BAY", "CHAI WAN", "TAI HANG", "TIN HAU",
+    "ADMIRALTY", "WAN CHAI", "TAI KOO", "THE PEAK", "CENTRAL", "STANLEY", "SHEK O",
+    # Kowloon
+    "TSIM SHA TSUI", "PRINCE EDWARD", "SHAM SHUI PO", "CHEUNG SHA WAN", "LAI CHI KOK",
+    "SHEK KIP MEI", "KOWLOON TONG", "KOWLOON CITY", "KOWLOON BAY", "SAN PO KONG",
+    "WONG TAI SIN", "DIAMOND HILL", "NGAR TAU KOK", "NGAU TAU KOK", "SAU MAU PING",
+    "TSZ WAN SHAN", "TO KWA WAN", "HO MAN TIN", "YAU MA TEI", "LEI YUE MUN",
+    "MONG KOK", "HUNG HOM", "CHOI HUNG", "KWUN TONG", "LAM TIN", "YAU TONG",
+    "MEI FOO", "WHAMPOA", "LOK FU", "KAI TAK", "JORDAN", "TST",
+    # New Territories & Islands
+    "NEW TERRITORIES", "TSEUNG KWAN O", "CLEAR WATER BAY", "DISCOVERY BAY",
+    "TIN SHUI WAI", "MA ON SHAN", "CHEUNG CHAU", "LAMMA ISLAND", "TUNG CHUNG",
+    "LOHAS PARK", "SHEUNG SHUI", "KWAI CHUNG", "KWAI FONG", "KWAI HING",
+    "TSUEN WAN", "TUEN MUN", "YUEN LONG", "SHA TIN", "SHATIN", "TAI WAI",
+    "FO TAN", "TAI PO", "FANLING", "TSING YI", "HANG HAU", "PO LAM",
+    "SAI KUNG", "LANTAU", "TKO",
+    # Taiwan cities / counties / common districts
+    "NEW TAIPEI", "KAOHSIUNG", "TAICHUNG", "TAOYUAN", "HSINCHU", "KEELUNG",
+    "CHANGHUA", "PINGTUNG", "HUALIEN", "TAITUNG", "CHIAYI", "MIAOLI",
+    "NANTOU", "YUNLIN", "TAINAN", "TAIPEI", "YILAN", "PENGHU", "KINMEN", "MATSU",
+    "ZHONGZHENG", "ZHONGSHAN", "XINZHUANG", "SANCHONG", "SONGSHAN", "NANGANG",
+    "WENSHAN", "BANQIAO", "ZHONGHE", "XINDIAN", "TUCHENG", "TAMSUI", "DANSHUI",
+    "ZUOYING", "QIANZHEN", "XINYI", "DA'AN", "DAAN", "NEIHU", "SHILIN",
+    "BEITOU", "WANHUA", "DATONG", "YONGHE", "LUZHOU", "XIZHI", "LINKOU",
+    "ZHONGLI", "XITUN", "BEITUN", "NANTUN", "LINGYA", "SANMIN",
+]
+_HK_TW_DISTRICTS_EN.sort(key=len, reverse=True)
+_DISTRICTS_EN_ALT = "|".join(re.escape(d).replace(r"\ ", r"\s+") for d in _HK_TW_DISTRICTS_EN)
+
+_HK_TW_DISTRICTS_ZH = [
+    # Hong Kong
+    "香港島", "港島", "九龍塘", "九龍城", "九龍灣", "九龍", "新界",
+    "銅鑼灣", "炮台山", "西灣河", "筲箕灣", "小西灣", "西營盤", "堅尼地城",
+    "香港仔", "鴨脷洲", "黃竹坑", "跑馬地", "中環", "金鐘", "灣仔", "天后",
+    "北角", "鰂魚涌", "太古", "柴灣", "上環", "半山", "赤柱",
+    "尖沙咀", "油麻地", "深水埗", "長沙灣", "荔枝角", "石硤尾", "土瓜灣",
+    "何文田", "新蒲崗", "黃大仙", "鑽石山", "牛頭角", "秀茂坪", "慈雲山",
+    "佐敦", "旺角", "太子", "美孚", "紅磡", "黃埔", "彩虹", "觀塘",
+    "藍田", "油塘", "樂富", "啟德",
+    "馬鞍山", "天水圍", "將軍澳", "愉景灣", "沙田", "大圍", "火炭", "大埔",
+    "粉嶺", "上水", "屯門", "元朗", "荃灣", "葵涌", "葵芳", "葵興",
+    "青衣", "坑口", "寶琳", "康城", "西貢", "東涌",
+    # Taiwan
+    "信義區", "大安區", "中山區", "中正區", "松山區", "內湖區", "士林區",
+    "北投區", "萬華區", "南港區", "文山區", "大同區",
+    "台北", "臺北", "新北", "桃園", "台中", "臺中", "台南", "臺南",
+    "高雄", "基隆", "新竹", "苗栗", "彰化", "南投", "雲林", "嘉義",
+    "屏東", "宜蘭", "花蓮", "台東", "臺東", "澎湖", "金門", "馬祖",
+    "板橋", "中和", "永和", "新莊", "三重", "新店", "土城", "蘆洲",
+    "汐止", "淡水", "林口", "中壢", "西屯", "北屯", "南屯", "左營",
+    "苓雅", "前鎮", "三民",
+]
+_HK_TW_DISTRICTS_ZH.sort(key=len, reverse=True)
+_DISTRICTS_ZH_ALT = "|".join(re.escape(d) for d in _HK_TW_DISTRICTS_ZH)
+
+_REGION_CORE_ALT = r"(?:HONG\s*KONG|H\.K\.|HK|KOWLOON|KLN|NEW\s*TERRITORIES|N\.T\.|NT|MACAU|MACAO|TAIWAN|ROC|TW)"
+
 _RE_ADDR_TOKEN = re.compile(
     rf"(?<![A-Za-z0-9])(?:{_token_alternatives()}|G/F|\d{{1,3}}\s?/\s?F)(?![A-Za-z])\.?"
 )
 _RE_ADDR_REGION_TAIL = re.compile(
-    r"(?:\s*,?\s*(?:HONG\s*KONG|HK|KOWLOON|KLN|NEW\s*TERRITORIES|N\.T\.|NT|MACAU|MACAO))+",
+    rf"(?:[ \t,\n]+(?:{_DISTRICTS_EN_ALT}|{_REGION_CORE_ALT}))+(?![A-Za-z])",
     re.IGNORECASE,
 )
-_RE_ADDR_NEXT_UNIT = re.compile(r"\s*[A-Za-z0-9][A-Za-z0-9\-/]{0,5}\b")
-_RE_ADDR_GAP_OK = re.compile(r"^[A-Za-z0-9 ,./\-&'()#:]*$")
-_HK_REGION_WORDS = re.compile(r"HONG\s*KONG|KOWLOON|N\.T\.|NEW\s*TERRITORIES|\bHK\b|\bKLN\b", re.IGNORECASE)
+_RE_ADDR_NEXT_UNIT = re.compile(r"[ \t]*[A-Za-z0-9][A-Za-z0-9\-/]{0,5}\b")
+_RE_ADDR_GAP_OK = re.compile(r"^[A-Za-z0-9 ,./\-&'()#:\n]*$")
+_RE_BLANK_LINE = re.compile(r"\n[ \t]*\n")
+_HK_REGION_WORDS = re.compile(
+    rf"(?<![A-Za-z])(?:{_DISTRICTS_EN_ALT}|{_REGION_CORE_ALT})(?![A-Za-z])|(?:{_DISTRICTS_ZH_ALT})",
+    re.IGNORECASE,
+)
+# Standalone line containing a known HK/TW district paired with a region suffix (e.g. "LAM TIN KLN", "XINYI, TAIPEI")
+_RE_DISTRICT_REGION_LINE = re.compile(
+    rf"(?<![A-Za-z])(?:{_DISTRICTS_EN_ALT})[ \t,]+(?:{_REGION_CORE_ALT}|TAIPEI|NEW\s+TAIPEI|TAICHUNG|TAINAN|KAOHSIUNG|TAOYUAN|HSINCHU|KEELUNG)(?![A-Za-z])\.?",
+    re.IGNORECASE,
+)
+_RE_ADDR_CONTINUATION_TOKEN = re.compile(
+    rf"(?<![A-Za-z0-9])(?:{_token_alternatives()}|G/F|\d{{1,3}}\s?/\s?F)(?![A-Za-z])\.?",
+    re.IGNORECASE,
+)
+
+
+def looks_like_address_continuation(text: str) -> bool:
+    """Return True if an OCR/PDF line looks like a continuation of a multi-line HK/TW address."""
+    s = (text or "").strip()
+    if len(s) < 2 or len(s) > 90:
+        return False
+    if _RE_ADDR_CONTINUATION_TOKEN.search(s):
+        return True
+    if _HK_REGION_WORDS.search(s):
+        return True
+    return False
 
 
 def detect_en_abbrev_addresses(text: str) -> list[tuple[int, int]]:
     """Find HK/English abbreviated addresses such as 'RM 1203, 12/F, WING HING HSE, 88 NATHAN RD, KLN'."""
-    tokens = list(_RE_ADDR_TOKEN.finditer(text))
-    if not tokens:
-        return []
-
-    clusters: list[list[re.Match]] = [[tokens[0]]]
-    for prev, cur in zip(tokens, tokens[1:]):
-        gap = text[prev.end():cur.start()]
-        if len(gap) <= 45 and _RE_ADDR_GAP_OK.match(gap):
-            clusters[-1].append(cur)
-        else:
-            clusters.append([cur])
-
     results: list[tuple[int, int]] = []
-    for cl in clusters:
-        first, last = cl[0], cl[-1]
+    tokens = list(_RE_ADDR_TOKEN.finditer(text))
+    if tokens:
+        clusters: list[list[re.Match]] = [[tokens[0]]]
+        for prev, cur in zip(tokens, tokens[1:]):
+            gap = text[prev.end():cur.start()]
+            if len(gap) <= 45 and _RE_ADDR_GAP_OK.match(gap) and not _RE_BLANK_LINE.search(gap):
+                clusters[-1].append(cur)
+            else:
+                clusters.append([cur])
 
-        # Start: beginning of the first token's segment (after previous comma/newline/colon)
-        seg_start = first.start()
-        look_back = text[max(0, first.start() - 30):first.start()]
-        cut = max(look_back.rfind(","), look_back.rfind("\n"), look_back.rfind(":"), look_back.rfind("："), look_back.rfind("，"))
-        seg_start = first.start() - len(look_back) + (cut + 1) if cut >= 0 else first.start() - len(look_back)
-        # Only keep the leading segment if it looks like address words (upper-case / digits)
-        lead = text[seg_start:first.start()]
-        if not re.fullmatch(r"[\sA-Z0-9\-/&'.]*", lead):
-            seg_start = first.start()
-        while seg_start < first.start() and text[seg_start].isspace():
-            seg_start += 1
+        for cl in clusters:
+            first, last = cl[0], cl[-1]
 
-        end = last.end()
-        if last.group(0).rstrip(".").upper() in _ADDR_UNIT_TOKENS:
-            nxt = _RE_ADDR_NEXT_UNIT.match(text, end)
-            if nxt:
-                end = nxt.end()
-        tail = _RE_ADDR_REGION_TAIL.match(text, end)
-        if tail:
-            end = tail.end()
-        # Trim trailing separators
-        while end > seg_start and text[end - 1] in " ,.:;":
-            end -= 1
+            # Start: beginning of the first token's segment (after previous comma/newline/colon)
+            look_back = text[max(0, first.start() - 30):first.start()]
+            cut = max(look_back.rfind(","), look_back.rfind("\n"), look_back.rfind(":"), look_back.rfind("："), look_back.rfind("，"))
+            seg_start = first.start() - len(look_back) + (cut + 1) if cut >= 0 else first.start() - len(look_back)
+            # Only keep the leading segment if it looks like address words (upper-case / digits)
+            lead = text[seg_start:first.start()]
+            if not re.fullmatch(r"[\sA-Z0-9\-/&'.]*", lead):
+                seg_start = first.start()
+            while seg_start < first.start() and text[seg_start].isspace():
+                seg_start += 1
 
-        span_text = text[seg_start:end]
-        has_digit = bool(re.search(r"\d", span_text))
-        has_region = bool(_HK_REGION_WORDS.search(span_text))
-        n = len(cl)
-        single_ok = (
-            n == 1
-            and has_digit
-            and first.group(0).rstrip(".").isupper()
-            and first.group(0).rstrip(".") not in _ADDR_AMBIGUOUS
-        )
-        single_street_ok = (
-            n == 1
-            and has_digit
-            and first.group(0).rstrip(".").upper() in {"ST", "DR", "PL", "LN", "FL", "FLOOR", "ROOM", "COURT", "HOUSE", "UNIT"}
-            and first.group(0).rstrip(".").isupper()
-            and len(span_text) >= 8
-        )
-        valid = (
-            (n >= 2 and (has_digit or has_region))
-            or n >= 3
-            or single_ok
-            or single_street_ok
-        )
-        if valid and end - seg_start >= 4:
-            results.append((seg_start, end))
+            end = last.end()
+            if last.group(0).rstrip(".").upper() in _ADDR_UNIT_TOKENS:
+                nxt = _RE_ADDR_NEXT_UNIT.match(text, end)
+                if nxt:
+                    end = nxt.end()
+            tail = _RE_ADDR_REGION_TAIL.match(text, end)
+            if tail:
+                end = tail.end()
+            # Trim trailing separators
+            while end > seg_start and text[end - 1] in " ,.:;\n\r\t":
+                end -= 1
+
+            span_text = text[seg_start:end]
+            has_digit = bool(re.search(r"\d", span_text))
+            has_region = bool(_HK_REGION_WORDS.search(span_text))
+            n = len(cl)
+            first_tok = first.group(0).rstrip(".")
+            single_ok = (
+                n == 1
+                and has_digit
+                and first_tok.isupper()
+                and first_tok not in _ADDR_AMBIGUOUS
+            )
+            single_street_ok = (
+                n == 1
+                and has_digit
+                and first_tok.upper() in {"ST", "DR", "PL", "LN", "FL", "FLOOR", "ROOM", "COURT", "HOUSE", "UNIT"}
+                and first_tok.isupper()
+                and len(span_text) >= 8
+            )
+            # Single token paired with a HK/TW district/region (e.g. "TAK WAH HOUSE, LAM TIN KLN" or "XINYI RD, TAIPEI")
+            single_region_ok = n == 1 and has_region and first_tok.isupper() and len(span_text) >= 10
+            valid = (
+                (n >= 2 and (has_digit or has_region))
+                or n >= 3
+                or single_ok
+                or single_street_ok
+                or single_region_ok
+            )
+            if valid and end - seg_start >= 4:
+                results.append((seg_start, end))
+
+    # Standalone "DISTRICT REGION" lines (e.g. "LAM TIN KLN", "KWUN TONG, KOWLOON", "XINYI, TAIPEI")
+    for m in _RE_DISTRICT_REGION_LINE.finditer(text):
+        s, e = m.start(), m.end()
+        while e > s and text[e - 1] in " ,.:;\t":
+            e -= 1
+        if e - s >= 6 and not any(s >= rs and e <= re_ for rs, re_ in results):
+            results.append((s, e))
+
     return results
 
 _RE_SALUTATION = re.compile(

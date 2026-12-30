@@ -21,7 +21,7 @@ from app.models import (
     PIICategory,
 )
 from app.ocr_engine import OCREngine, OCRLine
-from app.pii_detector import PIIDetector
+from app.pii_detector import PIIDetector, looks_like_address_continuation
 from app.visual_detector import VisualDetector, _iou
 
 
@@ -433,6 +433,79 @@ def detect_pii_on_lines(
                     enabled=True,
                 )
             )
+
+    # 4. Multi-line address block continuation (e.g. FLAT 12A / XXX HOUSE / YYY COURT / LAM TIN KLN)
+    if PIICategory.ADDRESS.value in enabled and ocr_lines:
+        addr_meta = CATEGORY_LOOKUP.get(PIICategory.ADDRESS.value, {})
+
+        def _line_has_addr(ocr_line: OCRLine) -> bool:
+            lx1, ly1, lx2, ly2 = ocr_line.bbox
+            lw = max(1, lx2 - lx1)
+            lh = max(1, ly2 - ly1)
+            l_area = lw * lh
+            for d in detections:
+                if d.category != PIICategory.ADDRESS.value:
+                    continue
+                dx1, dy1, dx2, dy2 = d.bbox
+                ix1, iy1 = max(lx1, dx1), max(ly1, dy1)
+                ix2, iy2 = min(lx2, dx2), min(ly2, dy2)
+                if ix2 > ix1 and iy2 > iy1:
+                    if (ix2 - ix1) * (iy2 - iy1) >= 0.25 * l_area:
+                        return True
+            return False
+
+        def _same_col(a: OCRLine, b: OCRLine) -> bool:
+            ax1, _, ax2, _ = a.bbox
+            bx1, _, bx2, _ = b.bbox
+            ov = min(ax2, bx2) - max(ax1, bx1)
+            min_w = max(1, min(ax2 - ax1, bx2 - bx1))
+            if ov / float(min_w) >= 0.25:
+                return True
+            ah = max(10, a.bbox[3] - a.bbox[1])
+            return abs(ax1 - bx1) <= max(40, ah * 2.5)
+
+        sorted_lines = sorted(ocr_lines, key=lambda ln: (ln.bbox[1], ln.bbox[0]))
+        tagged_ids: set[int] = {id(ln) for ln in sorted_lines if _line_has_addr(ln)}
+        changed = True
+        rounds = 0
+        while changed and rounds < 4:
+            changed = False
+            rounds += 1
+            for cur in sorted_lines:
+                if id(cur) not in tagged_ids:
+                    continue
+                cx1, cy1, cx2, cy2 = cur.bbox
+                ch = max(10, cy2 - cy1)
+                for cand in sorted_lines:
+                    if id(cand) in tagged_ids or _is_known_label(cand.text) is not None:
+                        continue
+                    if not _same_col(cur, cand):
+                        continue
+                    nx1, ny1, nx2, ny2 = cand.bbox
+                    nh = max(10, ny2 - ny1)
+                    max_gap = max(18.0, max(ch, nh) * 2.4)
+                    # Check directly below or directly above
+                    gap_below = ny1 - cy2
+                    gap_above = cy1 - ny2
+                    is_adj = (-4 <= gap_below <= max_gap) or (-4 <= gap_above <= max_gap)
+                    if not is_adj:
+                        continue
+                    if not looks_like_address_continuation(cand.text):
+                        continue
+                    tagged_ids.add(id(cand))
+                    detections.append(
+                        DetectionBox(
+                            id=f"maddr_{uuid.uuid4().hex[:8]}",
+                            category=PIICategory.ADDRESS.value,
+                            label=addr_meta.get("label", PIICategory.ADDRESS.value),
+                            text=cand.text.strip(),
+                            bbox=compute_sub_bbox(cand, 0, len(cand.text), img_w, img_h),
+                            confidence=0.84,
+                            source="multiline_address",
+                            enabled=True,
+                        )
+                    )
+                    changed = True
 
     return deduplicate_boxes(detections)
 

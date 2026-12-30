@@ -186,3 +186,21 @@ def test_security_audit_image_and_pdf():
     assert pdf_res.metadata_cleared is False
     assert pdf_res.passed is False
 
+
+def test_pdf_multiline_house_court_lam_tin_kln():
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((100, 100), "FLAT 1203 12/F", fontsize=12)
+    page.insert_text((100, 118), "TAK WAH HOUSE", fontsize=12)
+    page.insert_text((100, 136), "TAK TIN COURT", fontsize=12)
+    page.insert_text((100, 154), "LAM TIN KLN", fontsize=12)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    res = analyze_pdf(pdf_bytes)
+    dets = [d for d in res.pages[0].detections if d.category == "ADDRESS"]
+    texts = " | ".join(d.text for d in dets)
+    assert "FLAT 1203" in texts, texts
+    assert "HOUSE" in texts, texts
+    assert "COURT" in texts, texts
+    assert "LAM TIN KLN" in texts, texts
