@@ -82,3 +82,21 @@ export function isValidTwTaxId(raw) {
   if (total % 5 === 0 || total % 10 === 0) return true;
   return digits[6] === "7" && ((total + 1) % 5 === 0 || (total + 1) % 10 === 0);
 }
+
+/** Validate IBAN via ISO 13616 mod-97 check. */
+export function isValidIban(raw) {
+  const value = String(raw).replace(/[\s-]/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(value)) return false;
+  const rearranged = value.slice(4) + value.slice(0, 4);
+  let rem = 0;
+  for (let i = 0; i < rearranged.length; i++) {
+    const ch = rearranged.charCodeAt(i);
+    if (ch >= 65 && ch <= 90) {
+      const val = ch - 55; // A=10..Z=35
+      rem = (rem * 100 + val) % 97;
+    } else {
+      rem = (rem * 10 + (ch - 48)) % 97;
+    }
+  }
+  return rem === 1;
+}

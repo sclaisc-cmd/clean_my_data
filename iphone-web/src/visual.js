@@ -1,5 +1,11 @@
 /** Lazy-loaded offline visual detectors: YuNet face detection (ONNX WASM) + QR/Barcode detection. */
-import { clampDetectedBox, decodeYunetOutputs, deduplicateBoxes, rgbaToYunetBgrTensor } from "./visual_math.js";
+import {
+  clampDetectedBox,
+  decodeYunetOutputs,
+  deduplicateBoxes,
+  detectDense2dCodeBlobs,
+  rgbaToYunetBgrTensor,
+} from "./visual_math.js";
 
 const YUNET_INPUT_SIZE = 640;
 let ortModulePromise = null;
@@ -159,6 +165,20 @@ export async function detectQrInCanvas(sourceCanvas) {
     }
   } catch {
     // Ignore jsQR errors gracefully.
+  }
+
+  // 3. Visual fallback for tiny/dense/low-res 2D codes (e.g. bank statement DataMatrix / dense QR)
+  try {
+    const sctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+    if (sctx) {
+      const fullData = sctx.getImageData(0, 0, srcW, srcH);
+      const blobs = detectDense2dCodeBlobs(fullData.data, srcW, srcH);
+      for (const b of blobs) {
+        found.push({ ...b, score: 0.9, category: "BARCODE_QR", label: "2D 條碼 / DataMatrix" });
+      }
+    }
+  } catch {
+    // Ignore fallback scan errors gracefully.
   }
 
   return deduplicateBoxes(found, 0.45);

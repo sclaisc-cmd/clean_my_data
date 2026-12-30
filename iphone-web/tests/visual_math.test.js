@@ -4,6 +4,7 @@ import {
   computeSubBbox,
   decodeYunetOutputs,
   deduplicateBoxes,
+  detectDense2dCodeBlobs,
   groupPdfTextItemsToLines,
   iou,
   nms,
@@ -96,5 +97,40 @@ describe("visual math helpers", () => {
       { x1: 2, y1: 2, x2: 98, y2: 98, score: 0.5 },
     ]);
     assert.equal(deduped.length, 1);
+  });
+
+  it("detects tiny dense monochrome 2D code blobs and ignores colored squares", () => {
+    const w = 600;
+    const h = 520;
+    const rgba = new Uint8ClampedArray(w * h * 4).fill(255);
+
+    const setPx = (x, y, r, g, b) => {
+      const i = (y * w + x) * 4;
+      rgba[i] = r;
+      rgba[i + 1] = g;
+      rgba[i + 2] = b;
+      rgba[i + 3] = 255;
+    };
+
+    // 1. Deterministic 44x44 dense monochrome 2D code at (360, 285)
+    for (let dy = 0; dy < 44; dy++) {
+      for (let dx = 0; dx < 44; dx++) {
+        const isBorder = dx === 0 || dy === 43;
+        const hash = ((dx * 37 + dy * 17 + dx * dy) & 1) === 0;
+        const v = isBorder || hash ? 0 : 255;
+        setPx(360 + dx, 285 + dy, v, v, v);
+      }
+    }
+
+    // 2. Colorful blue checkerboard logo at (320, 40) — should be ignored
+    for (let dy = 0; dy < 48; dy++) {
+      for (let dx = 0; dx < 48; dx++) {
+        if ((dx + dy) % 2 === 0) setPx(320 + dx, 40 + dy, 20, 150, 220);
+      }
+    }
+
+    const boxes = detectDense2dCodeBlobs(rgba, w, h);
+    assert.equal(boxes.length, 1, JSON.stringify(boxes));
+    assert.ok(boxes[0].x1 <= 362 && boxes[0].y1 <= 287 && boxes[0].x2 >= 402 && boxes[0].y2 >= 327, JSON.stringify(boxes[0]));
   });
 });
