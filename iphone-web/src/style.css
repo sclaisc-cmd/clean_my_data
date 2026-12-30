@@ -176,6 +176,12 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   border-color: var(--accent);
   color: var(--text);
 }
+.paste-zone.guided {
+  border-color: var(--accent);
+  border-style: solid;
+  color: var(--text);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
+}
 
 .canvas-wrap {
   background: #000;
