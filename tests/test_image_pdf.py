@@ -228,3 +228,48 @@ def test_overlapping_multiline_address_and_sandwich_rule():
     assert "HOUSE" in joined, joined
     assert "C0URT" in joined, joined
     assert "LAM TIN KLN" in joined, joined
+
+def test_visual_detector_multiple_barcodes_and_qr():
+    import numpy as np
+    import zxingcpp
+
+    from app.visual_detector import VisualDetector
+
+    canvas = np.full((700, 900, 3), 255, dtype=np.uint8)
+
+    def _paste(bc_arr, x, y, rotate_90=False):
+        img = np.asarray(bc_arr, dtype=np.uint8)
+        if img.ndim == 2:
+            img = np.stack([img] * 3, axis=-1)
+        if rotate_90:
+            img = np.rot90(img)
+        bh, bw = img.shape[:2]
+        canvas[y : y + bh, x : x + bw] = img
+
+    def _make(fmt, text, scale=2):
+        res = zxingcpp.create_barcode(text, fmt) if hasattr(zxingcpp, "create_barcode") else zxingcpp.write_barcode(fmt, text)
+        if hasattr(res, "to_image"):
+            arr = np.asarray(res.to_image(scale=scale), dtype=np.uint8)
+        else:
+            arr = np.asarray(res, dtype=np.uint8)
+        return arr
+
+    # Try modern zxingcpp 3.x API or 2.x fallback gracefully
+    def _gen(fmt, text, w, h):
+        if hasattr(zxingcpp, "write_barcode"):
+            return np.asarray(zxingcpp.write_barcode(fmt, text, width=w, height=h), dtype=np.uint8)
+        return _make(fmt, text)
+
+    _paste(_gen(zxingcpp.BarcodeFormat.QRCode, "https://secret.example/u/123", 140, 140), 40, 40)
+    _paste(_gen(zxingcpp.BarcodeFormat.Code128, "ACCT-987654", 260, 80), 240, 50)
+    _paste(_gen(zxingcpp.BarcodeFormat.Code39, "INV202601", 280, 80), 540, 50)
+    _paste(_gen(zxingcpp.BarcodeFormat.PDF417, "ID:A1234567;NAME:CHAN", 320, 110), 40, 240)
+    _paste(_gen(zxingcpp.BarcodeFormat.Code128, "ROTATED-99", 220, 70), 520, 240, rotate_90=True)
+
+    det = VisualDetector()
+    boxes = det.detect_barcodes_and_qr(canvas)
+    texts = [b.text for b in boxes]
+    assert len(boxes) >= 5, texts
+    joined = " | ".join(texts)
+    for expected in ["https://secret.example/u/123", "ACCT-987654", "INV202601", "ID:A1234567", "ROTATED-99"]:
+        assert expected in joined, (expected, texts)
