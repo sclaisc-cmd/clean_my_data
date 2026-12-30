@@ -136,7 +136,7 @@ export async function detectQrInCanvas(sourceCanvas) {
   let zxingOk = false;
   try {
     const zxing = await ensureZxingReader();
-    const maxDim = 1600;
+    const maxDim = 2400;
     const ratio = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
     const tw = Math.max(1, Math.round(srcW * ratio));
     const th = Math.max(1, Math.round(srcH * ratio));
