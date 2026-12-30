@@ -204,3 +204,27 @@ def test_pdf_multiline_house_court_lam_tin_kln():
     assert "HOUSE" in texts, texts
     assert "COURT" in texts, texts
     assert "LAM TIN KLN" in texts, texts
+
+def test_overlapping_multiline_address_and_sandwich_rule():
+    from app.image_processor import detect_pii_on_lines
+    from app.ocr_engine import OCRLine
+
+    def _line(text: str, bbox: list[int], conf: float = 0.98) -> OCRLine:
+        x1, y1, x2, y2 = bbox
+        return OCRLine(text=text, bbox=bbox, polygon=[[x1, y1], [x2, y1], [x2, y2], [x1, y2]], confidence=conf)
+
+    # Simulate tightly packed Courier OCR lines overlapping by 7px vertically,
+    # including an OCR typo ("C0URT") sandwiched between HOUSE and LAM TIN KLN.
+    lines = [
+        _line("FLAT 1203 12/F", [100, 100, 260, 124]),
+        _line("TAK WAH HOUSE", [100, 117, 250, 141]),
+        _line("TAK TIN C0URT", [100, 134, 248, 158], 0.95),
+        _line("LAM TIN KLN", [100, 151, 220, 175]),
+    ]
+    dets = detect_pii_on_lines(lines, img_w=600, img_h=400)
+    addr_texts = [d.text for d in dets if d.category == "ADDRESS"]
+    joined = " | ".join(addr_texts)
+    assert "FLAT 1203" in joined, joined
+    assert "HOUSE" in joined, joined
+    assert "C0URT" in joined, joined
+    assert "LAM TIN KLN" in joined, joined
