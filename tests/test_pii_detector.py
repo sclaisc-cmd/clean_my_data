@@ -249,6 +249,8 @@ def test_hk_tw_bank_account_patterns():
         "012-345-1-234567-8",       # BOCHK (3-3-1-6-1)
         "588-123456-833",           # HSBC / Hang Seng (3-6-3)
         "562-1-234567-8",           # Standard Chartered (3-1-6-1)
+        "562-1\u2013123456\u20137", # Standard Chartered with en-dash (–)
+        "562\u22121\u2212123456\u22127",  # Standard Chartered with minus sign (−)
         "015-12-345678-9",          # BEA / other (3-2-6-1)
         "1-2345678901-2",           # DBS HK (1-10-1)
         "388-123-4-56789012",       # livi bank (3-3-1-8)
