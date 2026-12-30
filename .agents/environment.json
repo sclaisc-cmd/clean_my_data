@@ -1,0 +1,3 @@
+{
+  "install": "[ -d .venv ] || python3 -m venv .venv && .venv/bin/pip install --no-input --upgrade pip && .venv/bin/pip install --no-input -r requirements.txt"
+}
