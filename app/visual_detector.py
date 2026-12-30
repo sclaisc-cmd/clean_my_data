@@ -241,26 +241,64 @@ class VisualDetector:
             except Exception:
                 pass
 
-        # 3. Optional zxingcpp
+        # 3. zxing-cpp (handles QR, MicroQR, Code128, Code39, Code93, EAN/UPC, ITF, PDF417, DataMatrix, Aztec, multiple codes)
         if _ZXING_AVAILABLE and zxingcpp is not None:
-            try:
-                results = zxingcpp.read_barcodes(image_bgr)
+            def _scan_zxing(img: np.ndarray, scale: float = 1.0, denoise: bool = False) -> None:
+                kwargs: dict[str, object] = {
+                    "try_rotate": True,
+                    "try_downscale": True,
+                    "try_invert": True,
+                }
+                if denoise:
+                    kwargs["try_denoise"] = True
+                try:
+                    results = zxingcpp.read_barcodes(img, **kwargs)
+                except TypeError:
+                    # Older zxing-cpp versions may not support try_denoise
+                    kwargs.pop("try_denoise", None)
+                    results = zxingcpp.read_barcodes(img, **kwargs)
                 for res in results:
                     pos = res.position
                     pts = [pos.top_left, pos.top_right, pos.bottom_right, pos.bottom_left]
-                    xs = [p.x for p in pts]
-                    ys = [p.y for p in pts]
+                    xs = [p.x / scale for p in pts]
+                    ys = [p.y / scale for p in pts]
+                    bx1, by1, bx2, by2 = min(xs), min(ys), max(xs), max(ys)
+                    pad = max(6, int(round(min(max(1.0, bx2 - bx1), max(1.0, by2 - by1)) * 0.08)))
                     box = _clamp_box(
-                        int(min(xs)) - 4,
-                        int(min(ys)) - 4,
-                        int(max(xs)) + 4,
-                        int(max(ys)) + 4,
+                        int(bx1) - pad,
+                        int(by1) - pad,
+                        int(bx2) + pad,
+                        int(by2) + pad,
                         w,
                         h,
                     )
-                    candidates.append((box, res.text or str(res.format)))
+                    if box[2] - box[0] >= 10 and box[3] - box[1] >= 10:
+                        fmt = str(res.format)
+                        label_txt = res.text or fmt
+                        candidates.append((box, label_txt))
+
+            try:
+                _scan_zxing(image_bgr, scale=1.0, denoise=False)
             except Exception:
                 pass
+
+            # Contrast-enhanced grayscale pass (catches faint/low-contrast/scanned bill barcodes)
+            try:
+                gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+                clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+                enhanced = clahe.apply(gray)
+                _scan_zxing(enhanced, scale=1.0, denoise=True)
+            except Exception:
+                pass
+
+            # 2x upscaled grayscale pass for small barcodes/QRs on typical screenshots/forms
+            if max(h, w) <= 1800:
+                try:
+                    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+                    up = cv2.resize(gray, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+                    _scan_zxing(up, scale=2.0, denoise=False)
+                except Exception:
+                    pass
 
         # Deduplicate overlapping codes
         kept: list[tuple[list[int], str]] = []
