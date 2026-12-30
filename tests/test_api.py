@@ -239,3 +239,50 @@ def test_batch_redact_and_zip_download():
     # Clearing sessions also clears batch outputs
     client.post("/api/session/clear")
     assert client.get(f"/api/batch/{body['batch_id']}/download").status_code == 404
+
+
+def test_batch_images_auto_format_and_audit_headers():
+    import zipfile
+
+    img = Image.new("RGB", (240, 120), (245, 245, 250))
+    exif = Image.Exif()
+    exif[0x010F] = "SecretMake"
+    exif[0x0110] = "SecretModel"
+    jpg_buf = io.BytesIO()
+    img.save(jpg_buf, format="JPEG", exif=exif.tobytes())
+
+    resp = client.post(
+        "/api/batch/redact",
+        files=[
+            ("files", ("photo.jpg", jpg_buf.getvalue(), "image/jpeg")),
+            ("files", ("note.txt", "聯絡電話 9123 4567，香港科技發展有限公司".encode("utf-8"), "text/plain")),
+        ],
+        data={"image_output_format": "auto", "style": "mosaic"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    img_item = next(f for f in body["files"] if f["kind"] == "image")
+    assert img_item["error"] is None
+    assert img_item["redacted_filename"].endswith(".jpg")
+    assert img_item["audit"]["exif_stripped"] is True
+    assert img_item["audit"]["style_warning"] is not None
+
+    summary = body["audit_summary"]
+    assert summary["exif_checked"] == 1
+    assert summary["exif_clean"] == 1
+    assert summary["style"] == "mosaic"
+
+    r_zip = client.get(f"/api/batch/{body['batch_id']}/download")
+    assert r_zip.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r_zip.content)) as zf:
+        out_jpg = zf.read(img_item["redacted_filename"])
+    with Image.open(io.BytesIO(out_jpg)) as im:
+        assert im.format == "JPEG"
+        assert len(im.getexif()) == 0
+        assert not im.info.get("exif")
+
+    # Text API audit field
+    tr = client.post("/api/text/redact", json={"text": "電話 9123 4567"})
+    assert tr.status_code == 200
+    assert tr.json()["audit"]["passed"] is True
+    assert tr.json()["audit"]["residual_pii_count"] == 0

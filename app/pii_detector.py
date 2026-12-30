@@ -124,6 +124,16 @@ def is_valid_tw_tax_id(raw: str) -> bool:
     return False
 
 
+def is_valid_iban(raw: str) -> bool:
+    """Validate IBAN via ISO 13616 mod-97 check."""
+    value = re.sub(r"[\s-]", "", raw).upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", value):
+        return False
+    rearranged = value[4:] + value[:4]
+    expanded = "".join(str(ord(ch) - ord("A") + 10) if ch.isalpha() else ch for ch in rearranged)
+    return int(expanded) % 97 == 1
+
+
 # ---------------------------------------------------------------------------
 # Chinese surname & stopword sets for high-precision NAME detection
 # ---------------------------------------------------------------------------
@@ -168,7 +178,11 @@ _RE_TW_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z][1289ABCD](?:\s?\d){8})(?![A-Za-z
 _RE_HK_ID = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,2}\d{6}\s*\(?[0-9A]\)?)(?![A-Za-z0-9])")
 _RE_CN_ID = re.compile(r"(?<![0-9])([1-8]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![0-9A-Za-z])")
 _RE_PASSPORT_NHI = re.compile(
-    r"(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14})",
+    r"(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14}|\d{4}\s\d{4}\s\d{4})",
+    re.IGNORECASE,
+)
+_RE_HK_BRN = re.compile(
+    r"(?:商業登記證?(?:號碼?)?|BRN|BR\s*No\.?|Business\s*Registration(?:\s*No\.?)?)\s*[:：#]?\s*(\d{8}(?:-\d{3})?)",
     re.IGNORECASE,
 )
 
@@ -176,8 +190,9 @@ _RE_TW_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3
 _RE_TW_LANDLINE = re.compile(r"(?<![0-9A-Za-z])((?:\+?886[-\s]?|\(?0[2-8]\d?\)?[-\s]?)\d{3,4}[-\s]?\d{4})(?![0-9A-Za-z])")
 _RE_CN_MOBILE = re.compile(r"(?<![0-9A-Za-z])((?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4})(?![0-9A-Za-z])")
 _RE_HK_PHONE = re.compile(r"(?<![0-9A-Za-z])(\+?852[-\s]?[2356789]\d{3}[-\s]?\d{4})(?![0-9A-Za-z])")
+_RE_HK_LOCAL_PHONE = re.compile(r"(?<![0-9A-Za-z./\-])([2356789]\d{3}[-\s]\d{4})(?![0-9A-Za-z./\-])")
 _RE_PHONE_CONTEXT = re.compile(
-    r"(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)",
+    r"(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax|WhatsApp)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)",
     re.IGNORECASE,
 )
 
@@ -354,6 +369,25 @@ _RE_TAX_ID_CONTEXT = re.compile(
     r"(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b",
     re.IGNORECASE,
 )
+_RE_FPS_CONTEXT = re.compile(
+    r"(?:FPS(?:\s*ID)?|轉數快(?:識別碼)?)\s*[:：#]?\s*([A-Za-z0-9._%+\-@]{6,40})",
+    re.IGNORECASE,
+)
+_RE_IBAN = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9])")
+_RE_SWIFT_CONTEXT = re.compile(
+    r"(?:SWIFT(?:\s*Code)?|BIC)\s*[:：#]?\s*([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b",
+    re.IGNORECASE,
+)
+_ORG_STOPWORDS = {
+    "本公司", "該公司", "貴公司", "此公司", "母公司", "子公司", "這家公司", "某公司",
+    "有限公司", "股份有限公司", "集團", "集團有限公司", "控股集團",
+}
+_RE_ORG_CJK = re.compile(
+    r"(?<![\u4e00-\u9fff])([\u4e00-\u9fffA-Za-z0-9&（）()]{2,20}(?:股份有限公司|有限公司|控股集團|集團有限公司|集團))"
+)
+_RE_ORG_EN = re.compile(
+    r"(?<![A-Za-z])([A-Z][A-Za-z0-9&.'\-]*(?:[ \t]+[A-Z][A-Za-z0-9&.'\-]*){0,4}[ \t]+(?:Limited|Ltd\.?|Inc\.?|Corp\.?|Corporation|LLC|LLP|Holdings|Group))(?!\w)"
+)
 
 _SECRET_PATTERNS: list[tuple[re.Pattern[str], float, str]] = [
     (re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}\b"), 0.99, "regex"),
@@ -406,6 +440,7 @@ _CATEGORY_PRIORITY: dict[str, int] = {
     PIICategory.PHONE.value: 85,
     PIICategory.ADDRESS.value: 82,
     PIICategory.BIRTHDATE.value: 78,
+    PIICategory.ORG.value: 76,
     PIICategory.NAME.value: 72,
 }
 
@@ -697,6 +732,17 @@ class PIIDetector:
                         source="context",
                     )
                 )
+            for m in _RE_HK_BRN.finditer(text):
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ID_NUMBER.value,
+                        text=m.group(1),
+                        confidence=0.92,
+                        source="context",
+                    )
+                )
 
         # 5. Financial (Luhn cards, context bank accounts, context TW tax ID)
         if PIICategory.FINANCIAL.value in enabled:
@@ -740,12 +786,50 @@ class PIIDetector:
                             source="checksum",
                         )
                     )
+            for m in _RE_FPS_CONTEXT.finditer(text):
+                val = m.group(1).strip()
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.start(1) + len(val),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.91,
+                        source="context",
+                    )
+                )
+            for m in _RE_IBAN.finditer(text):
+                val = m.group(1)
+                if is_valid_iban(val):
+                    spans.append(
+                        TextSpan(
+                            start=m.start(1),
+                            end=m.end(1),
+                            category=PIICategory.FINANCIAL.value,
+                            text=val,
+                            confidence=0.97,
+                            source="checksum",
+                        )
+                    )
+            for m in _RE_SWIFT_CONTEXT.finditer(text):
+                val = m.group(1)
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.FINANCIAL.value,
+                        text=val,
+                        confidence=0.90,
+                        source="context",
+                    )
+                )
 
         # 6. Phone numbers
         if PIICategory.PHONE.value in enabled:
             for pat, conf, src in [
                 (_RE_TW_MOBILE, 0.96, "regex"),
                 (_RE_HK_PHONE, 0.94, "regex"),
+                (_RE_HK_LOCAL_PHONE, 0.87, "regex"),
                 (_RE_CN_MOBILE, 0.93, "regex"),
                 (_RE_TW_LANDLINE, 0.90, "regex"),
                 (_RE_PHONE_CONTEXT, 0.91, "context"),
@@ -905,6 +989,37 @@ class PIIDetector:
                 except Exception:
                     pass
 
+        # 10. Organizations / Companies (ORG)
+        if PIICategory.ORG.value in enabled:
+            for m in _RE_ORG_CJK.finditer(text):
+                val = m.group(1).strip()
+                if val in _ORG_STOPWORDS or len(val) < 4:
+                    continue
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ORG.value,
+                        text=val,
+                        confidence=0.86,
+                        source="regex",
+                    )
+                )
+            for m in _RE_ORG_EN.finditer(text):
+                val = m.group(1).strip()
+                if len(val) < 5:
+                    continue
+                spans.append(
+                    TextSpan(
+                        start=m.start(1),
+                        end=m.end(1),
+                        category=PIICategory.ORG.value,
+                        text=val,
+                        confidence=0.84,
+                        source="regex",
+                    )
+                )
+
         return _resolve_overlaps(spans)
 
     def redact_text(
@@ -1029,3 +1144,60 @@ class PIIDetector:
         ordered_phs = sorted(ph_to_orig.keys(), key=len, reverse=True)
         pattern = re.compile("|".join(re.escape(ph) for ph in ordered_phs))
         return pattern.sub(lambda m: ph_to_orig[m.group(0)], text)
+
+    def audit_redacted_text(
+        self,
+        redacted_text: str,
+        mappings: list[dict] | None = None,
+        categories: set[str] | None = None,
+        custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
+        excluded_originals: set[str] | None = None,
+        case_sensitive: bool = False,
+        manual_only: bool = False,
+    ) -> dict:
+        """Secondary scan over redacted output to detect any residual sensitive values.
+
+        Masks placeholders first so replacement tokens (e.g. [姓名_1] or custom aliases)
+        are never falsely flagged as residual PII.
+        """
+        from app.security_audit import mask_sample
+
+        if not redacted_text:
+            return {"passed": True, "residual_pii_count": 0, "residual_samples": [], "warnings": []}
+
+        scrubbed = redacted_text
+        if mappings:
+            phs = sorted(
+                {str(m.get("placeholder", "")) for m in mappings if str(m.get("placeholder", ""))},
+                key=len,
+                reverse=True,
+            )
+            if phs:
+                ph_re = re.compile("|".join(re.escape(ph) for ph in phs))
+                scrubbed = ph_re.sub(lambda m: "□" * len(m.group(0)), scrubbed)
+
+        spans = self.detect_text(
+            scrubbed,
+            categories=categories,
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+            manual_only=manual_only,
+        )
+        excluded = {item.strip() for item in (excluded_originals or set()) if item.strip()}
+        # Only report genuinely residual items (not placeholders or intentionally excluded values)
+        residuals = [
+            s for s in spans
+            if "□" not in s.text and s.text.strip() not in excluded
+        ]
+        samples = [mask_sample(s.text) for s in residuals[:3]]
+        warnings: list[str] = []
+        if residuals:
+            warnings.append(f"二次掃描仍發現 {len(residuals)} 處疑似殘留敏感資訊，請人工複核。")
+        return {
+            "passed": len(residuals) == 0,
+            "residual_pii_count": len(residuals),
+            "residual_samples": samples,
+            "warnings": warnings,
+        }

@@ -98,6 +98,9 @@
             <label class="opt-label" for="blur-slider"><span data-i18n="opt_blur">模糊強度：</span><span id="blur-val">25</span></label>
             <input id="blur-slider" type="range" min="5" max="65" step="2" value="25" />
           </div>
+          <div id="style-risk-hint" class="audit-hint warning hidden" data-i18n="style_risk_hint">
+            提醒：馬賽克／模糊可能被 AI 反推還原；高敏感資料建議改用「實心色塊」。
+          </div>
         </section>
 
         <section class="panel-section detection-section" id="detection-list-panel">
@@ -237,6 +240,8 @@
             </div>
           </div>
 
+          <div id="text-audit-banner" class="audit-banner hidden"></div>
+
           <div class="mapping-card">
             <div class="card-header">
               <h3 data-i18n="mapping_title">代號對照表（僅保留於本機瀏覽器，不會傳給 AI）</h3>
@@ -300,15 +305,25 @@
 
             <div class="text-card">
               <div class="card-header">
-                <h3 data-i18n="batch_files_title">2. 選擇多個文字檔或 PDF 批次去敏</h3>
+                <h3 data-i18n="batch_files_title">2. 選擇多個文字、圖片或 PDF 批次去敏</h3>
                 <div class="card-actions">
                   <button id="btn-batch-run" type="button" class="btn btn-primary btn-sm" disabled data-i18n="btn_batch_run">開始批次去敏</button>
                 </div>
               </div>
               <div id="batch-dropzone" class="batch-dropzone">
-                <p id="batch-selected-info" class="muted-text" data-i18n="batch_files_hint">拖放或選擇多個檔案（.txt / .md / .csv / .log / .json / .pdf，上限 20 檔）</p>
+                <p id="batch-selected-info" class="muted-text" data-i18n="batch_files_hint">拖放或選擇多個檔案（文字 / 圖片 / PDF，上限 20 檔）</p>
                 <label class="btn btn-secondary btn-sm" for="batch-files-input" data-i18n="btn_choose_batch_files">選擇多個檔案</label>
-                <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,application/pdf,text/*" hidden />
+                <input id="batch-files-input" type="file" multiple accept=".txt,.md,.csv,.log,.json,.tsv,.ini,.yaml,.yml,.pdf,.png,.jpg,.jpeg,.webp,.bmp,application/pdf,text/*,image/*" hidden />
+              </div>
+              <div class="batch-options">
+                <label class="check-inline" for="batch-image-format">
+                  <span data-i18n="opt_batch_img_fmt">圖片匯出格式：</span>
+                  <select id="batch-image-format" class="batch-select">
+                    <option value="auto" data-i18n="fmt_auto">自動（照片→JPG／截圖→PNG）</option>
+                    <option value="jpeg">JPG</option>
+                    <option value="png">PNG</option>
+                  </select>
+                </label>
               </div>
             </div>
           </div>
@@ -321,6 +336,7 @@
                 <button id="btn-batch-download-zip" type="button" class="btn btn-primary btn-sm" data-i18n="btn_download_zip">打包下載 ZIP</button>
               </div>
             </div>
+            <div id="batch-audit-banner" class="audit-banner hidden"></div>
             <div id="batch-results-list" class="batch-results-list"></div>
           </div>
 
