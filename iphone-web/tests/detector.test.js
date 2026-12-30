@@ -208,4 +208,57 @@ describe("redact / restore", () => {
     const neg = detectText("I visited Taipei yesterday and the court ruled today.").filter((s) => s.category === "ADDRESS");
     assert.equal(neg.length, 0);
   });
+
+  it("detects HK/TW banks, digital banks, Unicode dashes, IBKR/Futu/Firstrade, FPS, IBAN, SWIFT, BRN, NHI, and HK local phones", () => {
+    const finSamples = [
+      "012-345-1-234567-8",
+      "588-123456-833",
+      "562-1-123456-7",
+      "562-1\u2013123456\u20137",
+      "562\u22121\u2212123456\u22127",
+      "015-12-345678-9",
+      "1-2345678901-2",
+      "388-123-4-56789012",
+      "389-12345678901",
+      "888123456-789",
+      "901-12345-67",
+      "U1234567",
+      "DU1234567",
+      "0001234-0567890",
+      "000123-4 056789-0",
+      "822-123456789012",
+      "013-001501234567",
+      "700-00012340567890",
+      "GB82WEST12345698765432",
+    ];
+    for (const acct of finSamples) {
+      const found = detectText(`備註 ${acct} 完`).filter((s) => s.category === "FINANCIAL").map((s) => s.text);
+      assert.ok(found.includes(acct), `${acct} -> ${JSON.stringify(found)}`);
+    }
+
+    const ctxSamples = [
+      ["「自在理財」客戶號碼 01234512345678", "FINANCIAL", "01234512345678"],
+      ["Savings A/C: 588 123456 833", "FINANCIAL", "588 123456 833"],
+      ["戶口號碼：004123456789", "FINANCIAL", "004123456789"],
+      ["存簿帳號：00012340567890", "FINANCIAL", "00012340567890"],
+      ["牛牛號：12345678", "FINANCIAL", "12345678"],
+      ["Moomoo ID: 123456", "FINANCIAL", "123456"],
+      ["富途賬號 87654321", "FINANCIAL", "87654321"],
+      ["FPS ID: 91234567", "FINANCIAL", "91234567"],
+      ["SWIFT Code: HSBCHKHHHKH", "FINANCIAL", "HSBCHKHHHKH"],
+      ["BRN: 12345678-000", "ID_NUMBER", "12345678-000"],
+      ["健保卡號：0001 2345 6789", "ID_NUMBER", "0001 2345 6789"],
+      ["聯絡 9123 4567 查詢", "PHONE", "9123 4567"],
+      ["WhatsApp: 6123-4567", "PHONE", "6123-4567"],
+    ];
+    for (const [line, cat, expected] of ctxSamples) {
+      const found = detectText(line).filter((s) => s.category === cat).map((s) => s.text);
+      assert.ok(found.includes(expected), `${line} -> ${JSON.stringify(found)}`);
+    }
+
+    for (const benign of ["日期 2026-12-30", "Tel: 852-9123-4567", "Code 123-4567"]) {
+      const found = detectText(benign).filter((s) => s.category === "FINANCIAL");
+      assert.equal(found.length, 0, benign);
+    }
+  });
 });

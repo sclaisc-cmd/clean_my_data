@@ -248,3 +248,260 @@ export function deduplicateBoxes(boxes, iouThreshold = 0.65) {
   }
   return kept;
 }
+
+/**
+ * Pure-JS fallback detector for tiny/dense/low-res monochrome square 2D codes
+ * (e.g. bank statement DataMatrix / dense QR codes that decoders miss).
+ */
+export function detectDense2dCodeBlobs(rgba, width, height) {
+  if (!rgba || !width || !height || width < 32 || height < 32) return [];
+
+  // Downscale very large images for speed & stable kernel sizing
+  const maxWork = 900;
+  const scale = Math.max(width, height) > maxWork ? maxWork / Math.max(width, height) : 1;
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const n = w * h;
+
+  const gray = new Uint8Array(n);
+  const sat = new Uint8Array(n);
+  const hist = new Uint32Array(256);
+
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(height - 1, Math.floor(y / scale));
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(width - 1, Math.floor(x / scale));
+      const si = (sy * width + sx) * 4;
+      const r = rgba[si];
+      const g = rgba[si + 1];
+      const b = rgba[si + 2];
+      const lum = (77 * r + 150 * g + 29 * b) >> 8;
+      const di = y * w + x;
+      gray[di] = lum;
+      hist[lum]++;
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      sat[di] = mx > 0 ? Math.round(((mx - mn) * 255) / mx) : 0;
+    }
+  }
+
+  // Otsu threshold
+  let sumAll = 0;
+  for (let i = 0; i < 256; i++) sumAll += i * hist[i];
+  let sumB = 0;
+  let wB = 0;
+  let varMax = -1;
+  let thresh = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = n - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sumAll - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > varMax) {
+      varMax = between;
+      thresh = t;
+    }
+  }
+
+  const bw = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bw[i] = gray[i] <= thresh ? 1 : 0;
+
+  // Separable morphological dilation (radius r) to merge dense 2D code modules into a solid blob
+  const ksize = Math.max(3, Math.min(7, Math.round(Math.max(w, h) / 150)));
+  const rad = Math.max(1, ksize >> 1);
+  const tmp = new Uint8Array(n);
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      let on = 0;
+      const x0 = Math.max(0, x - rad);
+      const x1 = Math.min(w - 1, x + rad);
+      for (let xx = x0; xx <= x1; xx++) {
+        if (bw[rowOff + xx]) {
+          on = 1;
+          break;
+        }
+      }
+      tmp[rowOff + x] = on;
+    }
+  }
+  const closed = new Uint8Array(n);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - rad);
+    const y1 = Math.min(h - 1, y + rad);
+    for (let x = 0; x < w; x++) {
+      let on = 0;
+      for (let yy = y0; yy <= y1; yy++) {
+        if (tmp[yy * w + x]) {
+          on = 1;
+          break;
+        }
+      }
+      closed[y * w + x] = on;
+    }
+  }
+
+  // BFS connected components
+  const visited = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  const minSide = Math.max(24, Math.floor(Math.min(w, h) * 0.03));
+  const maxSide = Math.max(minSide + 1, Math.floor(Math.min(w, h) * 0.35));
+  const results = [];
+
+  for (let i = 0; i < n; i++) {
+    if (!closed[i] || visited[i]) continue;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = i;
+    visited[i] = 1;
+
+    let minX = w;
+    let minY = h;
+    let maxX = 0;
+    let maxY = 0;
+    let area = 0;
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % w;
+      const y = (idx - x) / w;
+      area++;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+
+      if (x > 0 && closed[idx - 1] && !visited[idx - 1]) {
+        visited[idx - 1] = 1;
+        queue[tail++] = idx - 1;
+      }
+      if (x + 1 < w && closed[idx + 1] && !visited[idx + 1]) {
+        visited[idx + 1] = 1;
+        queue[tail++] = idx + 1;
+      }
+      if (y > 0 && closed[idx - w] && !visited[idx - w]) {
+        visited[idx - w] = 1;
+        queue[tail++] = idx - w;
+      }
+      if (y + 1 < h && closed[idx + w] && !visited[idx + w]) {
+        visited[idx + w] = 1;
+        queue[tail++] = idx + w;
+      }
+    }
+
+    const bwW = maxX - minX + 1;
+    const bwH = maxY - minY + 1;
+    if (bwW < minSide || bwH < minSide || bwW > maxSide || bwH > maxSide) continue;
+    const ar = bwW / bwH;
+    if (ar < 0.78 || ar > 1.28) continue;
+
+    // Account for dilation padding (approx. rad pixels on each side)
+    const cx1 = Math.min(maxX, minX + rad);
+    const cy1 = Math.min(maxY, minY + rad);
+    const cx2 = Math.max(cx1, maxX - rad);
+    const cy2 = Math.max(cy1, maxY - rad);
+    const cw = cx2 - cx1 + 1;
+    const ch = cy2 - cy1 + 1;
+    if (cw < 16 || ch < 16) continue;
+
+    const rectFill = area / (bwW * bwH);
+    if (rectFill < 0.75) continue;
+
+    const midX = cx1 + (cw >> 1);
+    const midY = cy1 + (ch >> 1);
+    let inkSum = 0;
+    let satSum = 0;
+    let q0 = 0;
+    let q1 = 0;
+    let q2 = 0;
+    let q3 = 0;
+    let c0 = 0;
+    let c1 = 0;
+    let c2 = 0;
+    let c3 = 0;
+    let hxDiff = 0;
+    let hxCnt = 0;
+    let vyDiff = 0;
+    let vyCnt = 0;
+
+    for (let y = cy1; y <= cy2; y++) {
+      const rowOff = y * w;
+      for (let x = cx1; x <= cx2; x++) {
+        const idx = rowOff + x;
+        const v = bw[idx];
+        inkSum += v;
+        satSum += sat[idx];
+        if (y < midY) {
+          if (x < midX) {
+            q0 += v;
+            c0++;
+          } else {
+            q1 += v;
+            c1++;
+          }
+        } else {
+          if (x < midX) {
+            q2 += v;
+            c2++;
+          } else {
+            q3 += v;
+            c3++;
+          }
+        }
+        if (x < cx2) {
+          hxDiff += v !== bw[idx + 1] ? 1 : 0;
+          hxCnt++;
+        }
+        if (y < cy2) {
+          vyDiff += v !== bw[idx + w] ? 1 : 0;
+          vyCnt++;
+        }
+      }
+    }
+
+    const totalPx = cw * ch;
+    const ink = inkSum / totalPx;
+    if (ink < 0.24 || ink > 0.78) continue;
+    const qMin = Math.min(q0 / Math.max(1, c0), q1 / Math.max(1, c1), q2 / Math.max(1, c2), q3 / Math.max(1, c3));
+    if (qMin < 0.20) continue;
+    if (satSum / totalPx > 35) continue;
+    if (hxDiff / Math.max(1, hxCnt) < 0.20 || vyDiff / Math.max(1, vyCnt) < 0.20) continue;
+
+    // Quiet zone check outside the dilated component
+    const ring = Math.max(3, Math.round(Math.min(cw, ch) * 0.1));
+    const rx1 = Math.max(0, cx1 - ring);
+    const ry1 = Math.max(0, cy1 - ring);
+    const rx2 = Math.min(w - 1, cx2 + ring);
+    const ry2 = Math.min(h - 1, cy2 + ring);
+    let outerSum = 0;
+    let outerCnt = 0;
+    for (let y = ry1; y <= ry2; y++) {
+      const rowOff = y * w;
+      for (let x = rx1; x <= rx2; x++) {
+        if (x >= cx1 && x <= cx2 && y >= cy1 && y <= cy2) continue;
+        outerSum += gray[rowOff + x];
+        outerCnt++;
+      }
+    }
+    if (outerCnt > 0 && outerSum / outerCnt < 185) continue;
+
+    const pad = Math.max(6, Math.round(Math.min(cw, ch) * 0.08));
+    const inv = 1 / scale;
+    results.push(
+      clampDetectedBox(
+        (cx1 - pad) * inv,
+        (cy1 - pad) * inv,
+        (cx2 + 1 + pad) * inv,
+        (cy2 + 1 + pad) * inv,
+        width,
+        height,
+      ),
+    );
+  }
+
+  return results;
+}

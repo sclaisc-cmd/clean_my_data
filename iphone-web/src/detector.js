@@ -7,7 +7,7 @@
  */
 import { CATEGORY_LOOKUP } from "./categories.js";
 import { parseKeywordRules } from "./keyword_rules.js";
-import { isValidCnId, isValidHkId, isValidLuhn, isValidTwId, isValidTwTaxId } from "./validators.js";
+import { isValidCnId, isValidHkId, isValidIban, isValidLuhn, isValidTwId, isValidTwTaxId } from "./validators.js";
 
 // ---------------------------------------------------------------------------
 // Name data
@@ -54,15 +54,18 @@ const RE_HK_ID = /(?<![A-Za-z0-9])([A-Z]{1,2}\d{6}\s*\(?[0-9A]\)?)(?![A-Za-z0-9]
 const RE_CN_ID =
   /(?<![0-9])([1-8]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![0-9A-Za-z])/gd;
 const RE_PASSPORT_NHI =
-  /(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*([A-Z0-9]{8,14})/gid;
+  /(?:護照號碼?|Passport\s*(?:No\.?|Number|#)?|健保卡號?|NHI\s*(?:No\.?)?)\s*[:：#\s]?\s*(\d{4}\s\d{4}\s\d{4}|[A-Z0-9]{8,14})/gid;
+const RE_HK_BRN =
+  /(?:商業登記證?|BRN|Business\s*Reg(?:istration)?\s*(?:No\.?|Number)?)\s*[:：#]?\s*(\d{8}(?:-\d{3})?)(?![0-9A-Za-z])/gid;
 
 const RE_TW_MOBILE = /(?<![0-9A-Za-z])((?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3})(?![0-9A-Za-z])/gd;
 const RE_TW_LANDLINE =
   /(?<![0-9A-Za-z])((?:\+?886[-\s]?|\(?0[2-8]\d?\)?[-\s]?)\d{3,4}[-\s]?\d{4})(?![0-9A-Za-z])/gd;
 const RE_CN_MOBILE = /(?<![0-9A-Za-z])((?:\+?86[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4})(?![0-9A-Za-z])/gd;
 const RE_HK_PHONE = /(?<![0-9A-Za-z])(\+?852[-\s]?[2356789]\d{3}[-\s]?\d{4})(?![0-9A-Za-z])/gd;
+const RE_HK_LOCAL_PHONE = /(?<![0-9A-Za-z\-])([2356789]\d{3}[-\s]\d{4})(?![0-9A-Za-z\-])/gd;
 const RE_PHONE_CONTEXT =
-  /(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)/gid;
+  /(?:電話|手機|行動電話|市話|傳真|聯絡電話|連絡電話|Tel|Telephone|Phone|Mobile|Cell|Fax|WhatsApp)\s*[:：#]?\s*(\+?[\d()\-\s]{7,20}\d)/gid;
 
 const RE_EMAIL = /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/gd;
 
@@ -121,8 +124,41 @@ const RE_SALUTATION =
   /(?<![\u4e00-\u9fff])([\u4e00-\u9fff]{2,4})(?=先生|小姐|女士|醫師|醫生|律師|老師|教授|經理|主任|院長)/gud;
 
 const RE_CARD_CANDIDATE = /(?<![0-9A-Za-z])((?:\d{4}[-\s]?){3}\d{1,7}|\d{13,19})(?![0-9A-Za-z])/gd;
-const RE_BANK_CONTEXT =
-  /(?:銀行帳號|匯款帳號|轉帳帳號|帳戶號碼?|帳號|戶號|Account\s*(?:No\.?|Number)?)\s*[:：#]?\s*(\d[\d\-\s]{7,20}\d)/gid;
+const D = R`[-\u2010-\u2015\u2212\uff0d]`;
+const RE_BANK_CONTEXT = new RegExp(
+  R`(?:銀行帳號|匯款帳號|轉帳帳號|轉帳代號|存簿帳號|帳戶號碼?|帳號|戶號|` +
+    R`戶口(?:號碼)?|儲蓄(?:戶口)?|支票戶口|綜合理財(?:戶口)?|客戶號碼|局號|` +
+    R`A/C(?:\s*No\.?)?|(?:Savings?|Current)\s*(?:Account|A/C)|` +
+    R`Customer\s*(?:No\.?|Number|ID)|Account\s*(?:No\.?|Number)?)` +
+    R`\s*[:：#]?\s*(\d[\d\-\u2010-\u2015\u2212\uff0d\s]{7,20}\d)`,
+  "gid",
+);
+const TW_BANK_CODES =
+  "004|005|006|007|008|009|011|012|013|016|017|021|048|050|052|053|081|103|" +
+  "700|803|805|806|807|808|809|810|812|816|822";
+const RE_HK_TW_BANK_STRUCTURED = new RegExp(
+  R`(?<![0-9A-Za-z\-\u2010-\u2015\u2212\uff0d])(` +
+    R`\d{3}${D}\d{3}${D}\d${D}\d{8}|` +
+    R`\d{3}${D}\d{3}${D}\d${D}\d{6}${D}\d|` +
+    R`\d{3}${D}\d{6}${D}\d{3}|` +
+    R`\d{3}${D}\d${D}\d{6}${D}\d|` +
+    R`\d{3}${D}\d{2}${D}\d{5,6}${D}\d|` +
+    R`\d{3}${D}\d{5}${D}\d{2}|` +
+    R`\d${D}\d{10}${D}\d|` +
+    R`\d{3}${D}\d{11}|` +
+    R`\d{9}${D}\d{3}|` +
+    R`\d{7}${D}\d{7}|` +
+    R`\d{6}${D}\d[ \t]+\d{6}${D}\d|` +
+    R`(?:${TW_BANK_CODES})${D}\d{10,14}` +
+    R`)(?![0-9A-Za-z\-\u2010-\u2015\u2212\uff0d])`,
+  "gd",
+);
+const RE_IBKR_ACCOUNT = /(?<![A-Za-z0-9])(U\d{7,8}|DU\d{6,8})(?![A-Za-z0-9])/gd;
+const RE_BROKER_CONTEXT =
+  /(?:牛牛號|Moomoo\s*ID|富途(?:賬號|帳號|帳戶號碼?)|證券(?:賬號|帳號|帳戶號碼?|戶口)|交易(?:賬號|帳號|帳戶)|Broker(?:age)?\s*(?:Account|ID|No\.?))\s*[:：#]?\s*(\d[\d\-\u2010-\u2015\u2212\uff0d\s]{4,18}\d)/gid;
+const RE_FPS_CONTEXT = /(?:FPS(?:\s*ID)?|轉數快(?:識別碼)?)\s*[:：#]?\s*([A-Za-z0-9._%+\-@]{6,40})/gid;
+const RE_IBAN = /(?<![A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9])/gd;
+const RE_SWIFT_CONTEXT = /(?:SWIFT(?:\s*Code)?|BIC)\s*[:：#]?\s*([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/gid;
 const RE_TAX_ID_CONTEXT = /(?:統一編號|統編|Tax\s*ID)\s*[:：#]?\s*(\d{8})\b/gid;
 
 const SECRET_PATTERNS = [
@@ -337,6 +373,18 @@ export function detectEnAbbrevAddresses(text) {
   return results;
 }
 
+const RE_ADDR_CONTINUATION_TOKEN = new RegExp(
+  R`(?<![A-Za-z0-9])(?:${tokenAlternatives()}|G/F|\d{1,3}\s?/\s?F)(?![A-Za-z])\.?`,
+  "i",
+);
+
+/** Return true if a PDF/OCR line looks like a continuation of a multi-line HK/TW address. */
+export function looksLikeAddressContinuation(text) {
+  const s = String(text ?? "").trim();
+  if (s.length < 2 || s.length > 90) return false;
+  return RE_ADDR_CONTINUATION_TOKEN.test(s) || RE_HK_REGION_WORDS.test(s);
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -468,6 +516,10 @@ export function detectText(text, opts = {}) {
       const [s, e] = grp(m, 1);
       push(s, e, "ID_NUMBER", m[1], 0.9, "context");
     }
+    for (const m of text.matchAll(RE_HK_BRN)) {
+      const [s, e] = grp(m, 1);
+      push(s, e, "ID_NUMBER", m[1], 0.92, "context");
+    }
   }
 
   // 5. Financial
@@ -485,10 +537,40 @@ export function detectText(text, opts = {}) {
         push(s, e, "FINANCIAL", val, 0.92, "context");
       }
     }
+    for (const m of text.matchAll(RE_HK_TW_BANK_STRUCTURED)) {
+      const [s, e] = grp(m, 1);
+      push(s, e, "FINANCIAL", m[1], 0.93, "regex");
+    }
+    for (const m of text.matchAll(RE_IBKR_ACCOUNT)) {
+      const [s, e] = grp(m, 1);
+      push(s, e, "FINANCIAL", m[1], 0.94, "regex");
+    }
+    for (const m of text.matchAll(RE_BROKER_CONTEXT)) {
+      const [gs] = grp(m, 1);
+      const [s, e, val] = trimmedSpan(m[1], gs);
+      const digits = val.replace(/\D/g, "");
+      if (digits.length >= 6 && digits.length <= 20) {
+        push(s, e, "FINANCIAL", val, 0.92, "context");
+      }
+    }
     for (const m of text.matchAll(RE_TAX_ID_CONTEXT)) {
       if (!isValidTwTaxId(m[1])) continue;
       const [s, e] = grp(m, 1);
       push(s, e, "FINANCIAL", m[1], 0.95, "checksum");
+    }
+    for (const m of text.matchAll(RE_FPS_CONTEXT)) {
+      const [gs] = grp(m, 1);
+      const [s, e, val] = trimmedSpan(m[1], gs);
+      push(s, e, "FINANCIAL", val, 0.91, "context");
+    }
+    for (const m of text.matchAll(RE_IBAN)) {
+      if (!isValidIban(m[1])) continue;
+      const [s, e] = grp(m, 1);
+      push(s, e, "FINANCIAL", m[1], 0.96, "checksum");
+    }
+    for (const m of text.matchAll(RE_SWIFT_CONTEXT)) {
+      const [s, e] = grp(m, 1);
+      push(s, e, "FINANCIAL", m[1], 0.9, "context");
     }
   }
 
@@ -497,6 +579,7 @@ export function detectText(text, opts = {}) {
     const pats = [
       [RE_TW_MOBILE, 0.96, "regex"],
       [RE_HK_PHONE, 0.94, "regex"],
+      [RE_HK_LOCAL_PHONE, 0.89, "regex"],
       [RE_CN_MOBILE, 0.93, "regex"],
       [RE_TW_LANDLINE, 0.9, "regex"],
       [RE_PHONE_CONTEXT, 0.91, "context"],

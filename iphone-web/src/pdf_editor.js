@@ -1,5 +1,5 @@
 /** Client-side PDF PII redaction (pdf.js render + text layer PII detection + pdf-lib rasterized export). */
-import { detectText } from "./detector.js";
+import { detectText, looksLikeAddressContinuation } from "./detector.js";
 import { clampBox, redactBuffer } from "./pixels.js";
 import { detectVisualPii } from "./visual.js";
 import { computeSubBbox, deduplicateBoxes, groupPdfTextItemsToLines } from "./visual_math.js";
@@ -219,6 +219,84 @@ export function initPdfEditor(showToast, getDetectOptions) {
               boxes.push({ ...bb, score: sp.confidence ?? 0.9, category: sp.category });
             }
           }
+          // Multi-line address block continuation + sandwich rule (matches desktop app PR #8/#9)
+          const lineHasAddr = (ln) => {
+            const { x1: lx1, y1: ly1, x2: lx2, y2: ly2 } = ln.bbox;
+            const lh = Math.max(1, ly2 - ly1);
+            const lArea = Math.max(1, lx2 - lx1) * lh;
+            return boxes.some((d) => {
+              if (d.category !== "ADDRESS") return false;
+              const ix1 = Math.max(lx1, d.x1);
+              const iy1 = Math.max(ly1, d.y1);
+              const ix2 = Math.min(lx2, d.x2);
+              const iy2 = Math.min(ly2, d.y2);
+              return ix2 > ix1 && iy2 > iy1 && (iy2 - iy1) >= 0.55 * lh && (ix2 - ix1) * (iy2 - iy1) >= 0.55 * lArea;
+            });
+          };
+          const sameCol = (a, b) => {
+            const ov = Math.min(a.bbox.x2, b.bbox.x2) - Math.max(a.bbox.x1, b.bbox.x1);
+            const minW = Math.max(1, Math.min(a.bbox.x2 - a.bbox.x1, b.bbox.x2 - b.bbox.x1));
+            if (ov / minW >= 0.25) return true;
+            const ah = Math.max(10, a.bbox.y2 - a.bbox.y1);
+            return Math.abs(a.bbox.x1 - b.bbox.x1) <= Math.max(40, ah * 2.5);
+          };
+          const sortedLines = [...lines].sort((a, b) => a.bbox.y1 - b.bbox.y1 || a.bbox.x1 - b.bbox.x1);
+          const tagged = new Set(sortedLines.filter(lineHasAddr));
+          let changed = true;
+          let rounds = 0;
+          while (changed && rounds < 6) {
+            changed = false;
+            rounds++;
+            for (const cur of sortedLines) {
+              if (!tagged.has(cur)) continue;
+              const ch = Math.max(10, cur.bbox.y2 - cur.bbox.y1);
+              const cCy = (cur.bbox.y1 + cur.bbox.y2) / 2;
+              for (const cand of sortedLines) {
+                if (tagged.has(cand) || !sameCol(cur, cand)) continue;
+                const nh = Math.max(10, cand.bbox.y2 - cand.bbox.y1);
+                const nCy = (cand.bbox.y1 + cand.bbox.y2) / 2;
+                const refH = Math.max(ch, nh);
+                const maxGap = Math.max(18, refH * 2.4);
+                const minGap = -refH * 0.65;
+                const gapBelow = cand.bbox.y1 - cur.bbox.y2;
+                const gapAbove = cur.bbox.y1 - cand.bbox.y2;
+                const isAdj =
+                  ((gapBelow >= minGap && gapBelow <= maxGap) || (gapAbove >= minGap && gapAbove <= maxGap)) &&
+                  Math.abs(nCy - cCy) <= Math.max(28, refH * 3.0);
+                if (!isAdj || !looksLikeAddressContinuation(cand.text)) continue;
+                tagged.add(cand);
+                const bb = computeSubBbox(cand, 0, cand.text.length, w, h, 3, 2);
+                boxes.push({ ...bb, score: 0.84, category: "ADDRESS" });
+                changed = true;
+              }
+            }
+          }
+          // Sandwich rule for short middle lines between two ADDRESS lines
+          for (const cand of sortedLines) {
+            if (tagged.has(cand)) continue;
+            const txt = String(cand.text ?? "").trim();
+            if (txt.length < 2 || txt.length > 90) continue;
+            const nh = Math.max(10, cand.bbox.y2 - cand.bbox.y1);
+            const nCy = (cand.bbox.y1 + cand.bbox.y2) / 2;
+            let hasAbove = false;
+            let hasBelow = false;
+            for (const other of sortedLines) {
+              if (!tagged.has(other) || other === cand || !sameCol(other, cand)) continue;
+              const oh = Math.max(10, other.bbox.y2 - other.bbox.y1);
+              const oCy = (other.bbox.y1 + other.bbox.y2) / 2;
+              if (Math.abs(nCy - oCy) <= Math.max(32, Math.max(oh, nh) * 2.6)) {
+                if (oCy < nCy) hasAbove = true;
+                else if (oCy > nCy) hasBelow = true;
+              }
+              if (hasAbove && hasBelow) break;
+            }
+            if (hasAbove && hasBelow) {
+              tagged.add(cand);
+              const bb = computeSubBbox(cand, 0, cand.text.length, w, h, 3, 2);
+              boxes.push({ ...bb, score: 0.82, category: "ADDRESS" });
+            }
+          }
+
           boxes = deduplicateBoxes(boxes, 0.65);
         } catch {
           // Scanned PDF without text layer — user can still draw boxes or detect faces/QR.
