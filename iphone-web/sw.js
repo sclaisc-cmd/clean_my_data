@@ -3,7 +3,7 @@
  * - Heavy optional assets (./vendor/*, ./assets/*) are cached on first use (stale-while-revalidate).
  * - No user data is ever cached: all processing happens in memory in the page.
  */
-const CACHE = "cmd-iphone-v12";
+const CACHE = "cmd-iphone-v13";
 const SHELL = [
   "./",
   "./index.html",
@@ -52,7 +52,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
@@ -68,7 +68,7 @@ self.addEventListener("fetch", (event) => {
   // App code & styles: network-first so HTML and JS/CSS never mismatch after a deploy.
   if (url.pathname.includes("/src/")) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();

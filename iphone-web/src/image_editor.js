@@ -367,6 +367,16 @@ export function initImageEditor(showToast) {
   document.addEventListener("paste", (ev) => {
     const imageTab = document.getElementById("tab-image");
     if (!imageTab?.classList.contains("active")) return;
+    const files = ev.clipboardData?.files;
+    if (files?.length) {
+      for (const file of files) {
+        if (file.type.startsWith("image/")) {
+          ev.preventDefault();
+          loadImageFile(file);
+          return;
+        }
+      }
+    }
     const items = ev.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
@@ -384,24 +394,33 @@ export function initImageEditor(showToast) {
   if (btnPasteImage) {
     btnPasteImage.addEventListener("click", async () => {
       if (typeof navigator.clipboard?.read !== "function") {
-        showToast("目前瀏覽器不支援按鈕讀取剪貼簿，請直接按 Ctrl/⌘+V 或長按貼上", "err");
+        showToast("目前瀏覽器不支援按鈕讀取剪貼簿，請直接按 Ctrl/⌘+V 或「拍照或相簿」", "err");
         return;
       }
       try {
         const items = await navigator.clipboard.read();
+        const preferred = ["image/png", "image/jpeg", "image/webp", "image/gif"];
         for (const item of items) {
-          const imgType = item.types.find((t) => t.startsWith("image/"));
+          const imgType =
+            preferred.find((p) => item.types.some((t) => t.toLowerCase() === p)) ||
+            item.types.find((t) => t.toLowerCase().startsWith("image/"));
           if (imgType) {
-            const blob = await item.getType(imgType);
-            const ext = imgType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
-            const file = new File([blob], `pasted.${ext}`, { type: imgType });
+            const actualType = item.types.find((t) => t.toLowerCase() === imgType.toLowerCase()) || imgType;
+            const blob = await item.getType(actualType);
+            const ext = actualType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+            const file = new File([blob], `pasted.${ext}`, { type: actualType });
             await loadImageFile(file);
             return;
           }
         }
-        showToast("剪貼簿中沒有圖片", "err");
-      } catch {
-        showToast("無法讀取剪貼簿權限，請改用 Ctrl/⌘+V 或「拍照或相簿」", "err");
+        const seenTypes = [...new Set(items.flatMap((it) => it.types))];
+        const detail = seenTypes.length
+          ? `（格式：${seenTypes.join(", ")}）`
+          : "（Safari 剪貼簿回傳空值）";
+        showToast(`剪貼簿中沒有圖片${detail}`, "err");
+      } catch (err) {
+        const reason = err?.name ? `（${err.name}）` : "";
+        showToast(`無法讀取剪貼簿${reason}，請改用 Ctrl/⌘+V 或「拍照或相簿」`, "err");
       }
     });
   }
