@@ -434,6 +434,119 @@ def _resolve_overlaps(spans: list[TextSpan]) -> list[TextSpan]:
     return kept
 
 
+def parse_custom_keyword_rules(
+    raw_text: str | None = None,
+    custom_keywords: list[str] | None = None,
+    custom_rules: list[dict | object] | None = None,
+    case_sensitive: bool = False,
+) -> list[dict]:
+    """Normalize pasted text, CSV/TXT lines, legacy keyword lists, and rule dicts into sorted rules.
+
+    Each returned rule is ``{"keyword": str, "replacement": str | None, "group": str}``.
+    Sorted longest keyword first so more specific terms match before shorter substrings.
+    """
+    import csv
+    import io
+
+    collected: list[dict] = []
+
+    def _add(kw: str, repl: str | None = None, group: str = "") -> None:
+        k = (kw or "").strip()
+        if not k:
+            return
+        r = (repl or "").strip() or None
+        g = (group or "").strip()
+        collected.append({"keyword": k, "replacement": r, "group": g})
+
+    def _parse_single_token(token: str) -> None:
+        t = token.strip()
+        if not t:
+            return
+        m = re.match(r"^(.+?)\s*(?:=>|->|：)\s*(.+)$", t)
+        if m:
+            _add(m.group(1), m.group(2))
+        else:
+            _add(t, None)
+
+    def _parse_raw_block(text: str) -> None:
+        if not text or not text.strip():
+            return
+        for idx, raw_line in enumerate(text.splitlines()):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            # Arrow or fullwidth colon mapping line (takes priority over CSV splitting)
+            if "=>" in line or "->" in line or "：" in line:
+                m = re.match(r"^(.+?)\s*(?:=>|->|：)\s*(.*)$", line)
+                if m:
+                    _add(m.group(1), m.group(2) or None)
+                    continue
+            # CSV two-column line (e.g. `keyword,replacement` or `"A, B",alias`)
+            if "," in line and "，" not in line and "、" not in line and ";" not in line and "；" not in line:
+                try:
+                    row = next(csv.reader(io.StringIO(line)))
+                except Exception:
+                    row = [line]
+                if len(row) == 2:
+                    c0, c1 = row[0].strip(), row[1].strip()
+                    if idx == 0 and c0.lower() in {"keyword", "term", "關鍵字", "原始詞"} and c1.lower() in {
+                        "replacement",
+                        "placeholder",
+                        "alias",
+                        "代號",
+                        "替換代號",
+                        "替換詞",
+                    }:
+                        continue
+                    _add(c0, c1 or None)
+                    continue
+                if len(row) == 3:
+                    c0, c1, c2 = row[0].strip(), row[1].strip(), row[2].strip()
+                    if idx == 0 and c0.lower() in {"keyword", "term", "關鍵字", "原始詞"}:
+                        continue
+                    _add(c0, c1 or None, c2)
+                    continue
+            # Plain list separated by commas/semicolons
+            for part in re.split(r"[,，、;；]+", line):
+                _parse_single_token(part)
+
+    if raw_text:
+        _parse_raw_block(raw_text)
+
+    if custom_keywords:
+        for item in custom_keywords:
+            if item is not None:
+                _parse_single_token(str(item))
+
+    if custom_rules:
+        for rule in custom_rules:
+            if isinstance(rule, dict):
+                _add(str(rule.get("keyword", "")), rule.get("replacement"), str(rule.get("group", "")))
+            else:
+                _add(
+                    str(getattr(rule, "keyword", "")),
+                    getattr(rule, "replacement", None),
+                    str(getattr(rule, "group", "")),
+                )
+
+    # Deduplicate (keep latest replacement when same key appears again)
+    dedup: dict[str, dict] = {}
+    for item in collected:
+        norm_key = item["keyword"] if case_sensitive else item["keyword"].lower()
+        existing = dedup.get(norm_key)
+        if existing is None:
+            dedup[norm_key] = item
+        else:
+            if item["replacement"]:
+                existing["replacement"] = item["replacement"]
+            if item["group"]:
+                existing["group"] = item["group"]
+
+    result = list(dedup.values())
+    result.sort(key=lambda r: len(r["keyword"]), reverse=True)
+    return result
+
+
 class PIIDetector:
     """Detects PII entities in Chinese/English text and performs reversible placeholder redaction."""
 
@@ -442,22 +555,32 @@ class PIIDetector:
         text: str,
         categories: set[str] | None = None,
         custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
+        case_sensitive: bool = False,
+        manual_only: bool = False,
     ) -> list[TextSpan]:
         if not text:
             return []
 
-        enabled = categories if categories is not None else {
-            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "text" in meta["applies_to"]
-        }
+        if manual_only:
+            enabled = {PIICategory.CUSTOM.value}
+        else:
+            enabled = categories if categories is not None else {
+                c_id for c_id, meta in CATEGORY_LOOKUP.items() if "text" in meta["applies_to"]
+            }
         spans: list[TextSpan] = []
 
-        # 1. Custom keywords (highest priority)
-        if PIICategory.CUSTOM.value in enabled and custom_keywords:
-            for kw in custom_keywords:
-                kw_clean = kw.strip()
-                if not kw_clean:
-                    continue
-                for m in re.finditer(re.escape(kw_clean), text, re.IGNORECASE):
+        # 1. Custom keywords & mapped rules (highest priority, longest first)
+        if PIICategory.CUSTOM.value in enabled and (custom_keywords or custom_rules):
+            rules = parse_custom_keyword_rules(
+                custom_keywords=custom_keywords,
+                custom_rules=custom_rules,
+                case_sensitive=case_sensitive,
+            )
+            flags = 0 if case_sensitive else re.IGNORECASE
+            for rule in rules:
+                kw_clean = rule["keyword"]
+                for m in re.finditer(re.escape(kw_clean), text, flags):
                     spans.append(
                         TextSpan(
                             start=m.start(),
@@ -789,19 +912,60 @@ class PIIDetector:
         text: str,
         categories: set[str] | None = None,
         custom_keywords: list[str] | None = None,
+        custom_rules: list[dict | object] | None = None,
         excluded_originals: set[str] | None = None,
         lang: str = "zh",
+        case_sensitive: bool = False,
+        manual_only: bool = False,
+        existing_mappings: list[dict] | None = None,
     ) -> tuple[str, list[dict]]:
         """Replace detected PII with deterministic placeholders and return mapping list."""
-        spans = self.detect_text(text, categories=categories, custom_keywords=custom_keywords)
+        spans = self.detect_text(
+            text,
+            categories=categories,
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+            manual_only=manual_only,
+        )
         excluded = {item.strip() for item in (excluded_originals or set()) if item.strip()}
 
         filtered_spans = [s for s in spans if s.text.strip() not in excluded]
         if not filtered_spans:
-            return text, []
+            return text, list(existing_mappings) if existing_mappings else []
+
+        # Map custom keyword -> custom replacement
+        rules = parse_custom_keyword_rules(
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+        )
+        replacement_map: dict[str, str] = {}
+        for r in rules:
+            if r["replacement"]:
+                key = r["keyword"] if case_sensitive else r["keyword"].lower()
+                replacement_map[key] = r["replacement"]
 
         category_counters: dict[str, int] = {}
         original_to_info: dict[tuple[str, str], dict] = {}
+        if existing_mappings:
+            for item in existing_mappings:
+                cat = str(item.get("category", ""))
+                orig = str(item.get("original", ""))
+                ph = str(item.get("placeholder", ""))
+                if not cat or not orig:
+                    continue
+                norm_key = (cat, orig.strip())
+                original_to_info[norm_key] = {
+                    "placeholder": ph,
+                    "original": orig,
+                    "category": cat,
+                    "label": str(item.get("label", cat)),
+                    "count": int(item.get("count", 0)),
+                    "spans": list(item.get("spans", [])),
+                }
+                category_counters[cat] = category_counters.get(cat, 0) + 1
+
         use_en = lang == "en"
 
         # Assign placeholders deterministically by first appearance
@@ -811,8 +975,19 @@ class PIIDetector:
                 meta = CATEGORY_LOOKUP.get(sp.category, {})
                 tag = meta.get("placeholder_tag_en" if use_en else "placeholder_tag", sp.category)
                 label = meta.get("label_en" if use_en else "label", sp.category)
-                category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
-                placeholder = f"[{tag}_{category_counters[sp.category]}]"
+                custom_ph = None
+                if sp.category == PIICategory.CUSTOM.value:
+                    lk = sp.text.strip() if case_sensitive else sp.text.strip().lower()
+                    custom_ph = replacement_map.get(lk)
+                if custom_ph:
+                    placeholder = custom_ph
+                else:
+                    category_counters[sp.category] = category_counters.get(sp.category, 0) + 1
+                    placeholder = f"[{tag}_{category_counters[sp.category]}]"
+                    used_phs = {v["placeholder"] for v in original_to_info.values()}
+                    while placeholder in used_phs:
+                        category_counters[sp.category] += 1
+                        placeholder = f"[{tag}_{category_counters[sp.category]}]"
                 original_to_info[norm_key] = {
                     "placeholder": placeholder,
                     "original": sp.text,
@@ -825,7 +1000,7 @@ class PIIDetector:
             info["count"] += 1
             info["spans"].append({"start": sp.start, "end": sp.end})
 
-        # Build redacted output in reverse span order
+        # Build redacted output
         parts: list[str] = []
         cursor = 0
         for sp in filtered_spans:
@@ -839,19 +1014,18 @@ class PIIDetector:
 
     @staticmethod
     def restore_text(text: str, mappings: list[dict]) -> str:
-        """Restore placeholders back to original sensitive values."""
+        """Restore placeholders back to original values in a single pass (collision-safe)."""
         if not text or not mappings:
             return text
-        restored = text
-        # Sort longest placeholder first to prevent prefix collisions ([姓名_1] vs [姓名_10])
-        ordered = sorted(
-            mappings,
-            key=lambda m: len(str(m.get("placeholder", ""))),
-            reverse=True,
-        )
-        for item in ordered:
+        ph_to_orig: dict[str, str] = {}
+        for item in mappings:
             ph = str(item.get("placeholder", ""))
             orig = str(item.get("original", ""))
-            if ph:
-                restored = restored.replace(ph, orig)
-        return restored
+            if ph and ph not in ph_to_orig:
+                ph_to_orig[ph] = orig
+        if not ph_to_orig:
+            return text
+        # Longest placeholder first so [姓名_10] beats [姓名_1] and swaps never overwrite each other
+        ordered_phs = sorted(ph_to_orig.keys(), key=len, reverse=True)
+        pattern = re.compile("|".join(re.escape(ph) for ph in ordered_phs))
+        return pattern.sub(lambda m: ph_to_orig[m.group(0)], text)

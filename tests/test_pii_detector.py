@@ -135,3 +135,41 @@ def test_english_uppercase_member_name():
     spans = detector.detect_text("Member Name: CHAN TAI MAN\nTel: 2345 6789")
     assert 'CHAN TAI MAN' in [s.text for s in spans if s.category == PIICategory.NAME.value]
 
+
+def test_batch_custom_keyword_rules_and_swap_safe_restore():
+    from app.pii_detector import parse_custom_keyword_rules
+
+    raw = """
+# comment
+keyword,replacement
+"Acme, Inc.",[COMPANY_1]
+陳大明 => 客戶A
+陳大明有限公司 -> [公司_1]
+Secret：[SEC]
+"""
+    rules = parse_custom_keyword_rules(raw_text=raw, case_sensitive=True)
+    assert rules[0]["keyword"] == "Acme, Inc."
+    assert any(r["keyword"] == "陳大明有限公司" and r["replacement"] == "[公司_1]" for r in rules)
+
+    src = "陳大明有限公司 聯絡陳大明，電話 0912-345-678，Secret 與 secret，Acme, Inc."
+    redacted, mappings = detector.redact_text(
+        src,
+        custom_rules=rules,
+        case_sensitive=True,
+        manual_only=True,
+    )
+    assert "[公司_1]" in redacted
+    assert "客戶A" in redacted
+    assert "[COMPANY_1]" in redacted
+    assert "[SEC]" in redacted
+    assert "secret" in redacted  # case-sensitive kept lowercase
+    assert "0912-345-678" in redacted  # manual_only skipped auto phone detection
+    assert detector.restore_text(redacted, mappings) == src
+
+    # Swap safety: single-pass restore must not overwrite A<->B
+    swapped = detector.restore_text(
+        "A and B",
+        [{"placeholder": "A", "original": "B"}, {"placeholder": "B", "original": "A"}],
+    )
+    assert swapped == "B and A"
+

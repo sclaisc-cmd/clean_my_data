@@ -161,3 +161,81 @@ def test_shutdown_endpoint():
         assert called.wait(timeout=1.5)
     finally:
         app.state.shutdown_handler = None
+
+
+def test_batch_redact_and_zip_download():
+    import json
+    import zipfile
+
+    doc = fitz.open()
+    page = doc.new_page(width=400, height=300)
+    page.insert_text((40, 80), "Client: PhoenixProject", fontsize=14)
+    doc.set_metadata({"author": "SecretAuthor"})
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    rules = [
+        {"keyword": "陳大明", "replacement": "客戶A"},
+        {"keyword": "PhoenixProject", "replacement": "[PROJ_X]"},
+    ]
+    resp = client.post(
+        "/api/batch/redact",
+        files=[
+            ("files", ("note.txt", "請聯絡陳大明處理 PhoenixProject，電話 0912-345-678".encode("utf-8"), "text/plain")),
+            ("files", ("doc.pdf", pdf_bytes, "application/pdf")),
+        ],
+        data={
+            "custom_rules": json.dumps(rules, ensure_ascii=False),
+            "manual_only": "true",
+            "case_sensitive": "false",
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["files"]) == 2
+    assert body["total_hits"] >= 3
+
+    txt_item = next(f for f in body["files"] if f["kind"] == "text")
+    pdf_item = next(f for f in body["files"] if f["kind"] == "pdf")
+    assert txt_item["error"] is None
+    assert pdf_item["error"] is None
+
+    # Single file download
+    r_txt = client.get(f"/api/batch/{body['batch_id']}/file/{txt_item['file_id']}")
+    assert r_txt.status_code == 200
+    assert r_txt.headers.get("cache-control") == "no-store"
+    txt_out = r_txt.content.decode("utf-8")
+    assert "客戶A" in txt_out
+    assert "[PROJ_X]" in txt_out
+    assert "0912-345-678" in txt_out  # manual_only skipped auto phone
+
+    # ZIP download contains both redacted files and PDF has zero text/metadata
+    r_zip = client.get(f"/api/batch/{body['batch_id']}/download")
+    assert r_zip.status_code == 200
+    assert r_zip.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(r_zip.content)) as zf:
+        names = set(zf.namelist())
+        assert txt_item["redacted_filename"] in names
+        assert pdf_item["redacted_filename"] in names
+        out_pdf_bytes = zf.read(pdf_item["redacted_filename"])
+
+    out_doc = fitz.open(stream=out_pdf_bytes, filetype="pdf")
+    try:
+        assert out_doc.page_count == 1
+        assert out_doc.load_page(0).get_text().strip() == ""
+        assert not (out_doc.metadata or {}).get("author")
+    finally:
+        out_doc.close()
+
+    # Restore via /api/text/restore using batch mappings
+    r_rest = client.post(
+        "/api/text/restore",
+        json={"text": "請確認 客戶A 與 [PROJ_X]", "mappings": body["mappings"]},
+    )
+    assert r_rest.status_code == 200
+    assert "陳大明" in r_rest.json()["restored_text"]
+    assert "PhoenixProject" in r_rest.json()["restored_text"]
+
+    # Clearing sessions also clears batch outputs
+    client.post("/api/session/clear")
+    assert client.get(f"/api/batch/{body['batch_id']}/download").status_code == 404

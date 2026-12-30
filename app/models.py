@@ -171,12 +171,21 @@ class DetectionBox(BaseModel):
     enabled: bool = True
 
 
+class CustomKeywordRule(BaseModel):
+    keyword: str
+    replacement: str | None = None
+    group: str = ""
+
+
 class TextRedactRequest(BaseModel):
     text: str
     categories: list[str] | None = None
     custom_keywords: list[str] = Field(default_factory=list)
+    custom_rules: list[CustomKeywordRule] = Field(default_factory=list)
     excluded_originals: list[str] = Field(default_factory=list)
     lang: Literal["zh", "en"] = "zh"
+    case_sensitive: bool = False
+    manual_only: bool = False
 
 
 class TextMapping(BaseModel):
@@ -236,3 +245,20 @@ class PDFRedactRequest(BaseModel):
     color: str = "#111827"
     blur_strength: int = Field(default=25, ge=3, le=99)
     mosaic_size: int = Field(default=12, ge=4, le=64)
+
+
+class BatchFileResult(BaseModel):
+    file_id: str
+    filename: str
+    redacted_filename: str
+    kind: Literal["text", "pdf"]
+    hit_count: int = 0
+    size_bytes: int = 0
+    error: str | None = None
+
+
+class BatchRedactResponse(BaseModel):
+    batch_id: str
+    files: list[BatchFileResult]
+    mappings: list[TextMapping]
+    total_hits: int = 0

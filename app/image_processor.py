@@ -90,7 +90,44 @@ class SessionStore:
             self._pdfs.clear()
 
 
+class BatchStore:
+    """Thread-safe in-memory LRU store for redacted batch file outputs."""
+
+    def __init__(self, max_batches: int = 5) -> None:
+        self._lock = threading.Lock()
+        self._batches: OrderedDict[str, dict[str, tuple[str, bytes, str]]] = OrderedDict()
+        self._max_batches = max_batches
+
+    def put_batch(self, files: dict[str, tuple[str, bytes, str]]) -> str:
+        """Store mapping of file_id -> (redacted_filename, content_bytes, media_type)."""
+        bid = uuid.uuid4().hex
+        with self._lock:
+            self._batches[bid] = files
+            self._batches.move_to_end(bid)
+            while len(self._batches) > self._max_batches:
+                self._batches.popitem(last=False)
+        return bid
+
+    def get_batch(self, batch_id: str) -> dict[str, tuple[str, bytes, str]] | None:
+        with self._lock:
+            data = self._batches.get(batch_id)
+            if data is not None:
+                self._batches.move_to_end(batch_id)
+            return data
+
+    def get_file(self, batch_id: str, file_id: str) -> tuple[str, bytes, str] | None:
+        batch = self.get_batch(batch_id)
+        if batch is None:
+            return None
+        return batch.get(file_id)
+
+    def clear_all(self) -> None:
+        with self._lock:
+            self._batches.clear()
+
+
 SESSION_STORE = SessionStore()
+BATCH_STORE = BatchStore()
 
 _DETECTOR = PIIDetector()
 _VISUAL = VisualDetector()
@@ -206,21 +243,34 @@ def detect_pii_on_lines(
     categories: set[str] | None = None,
     custom_keywords: list[str] | None = None,
     detector: PIIDetector | None = None,
+    custom_rules: list[dict | object] | None = None,
+    case_sensitive: bool = False,
+    manual_only: bool = False,
 ) -> list[DetectionBox]:
     """Run PII detection across individual lines, merged same-row lines, and spatial label-value pairs."""
     if not ocr_lines:
         return []
 
     det = detector or _DETECTOR
-    enabled = categories if categories is not None else {
-        c_id for c_id, meta in CATEGORY_LOOKUP.items() if "image" in meta["applies_to"]
-    }
+    if manual_only:
+        enabled = {PIICategory.CUSTOM.value}
+    else:
+        enabled = categories if categories is not None else {
+            c_id for c_id, meta in CATEGORY_LOOKUP.items() if "image" in meta["applies_to"]
+        }
 
     detections: list[DetectionBox] = []
 
     # 1. Per-line detection
     for line in ocr_lines:
-        spans = det.detect_text(line.text, categories=enabled, custom_keywords=custom_keywords)
+        spans = det.detect_text(
+            line.text,
+            categories=enabled,
+            custom_keywords=custom_keywords,
+            custom_rules=custom_rules,
+            case_sensitive=case_sensitive,
+            manual_only=manual_only,
+        )
         for sp in spans:
             bbox = compute_sub_bbox(line, sp.start, sp.end, img_w, img_h)
             meta = CATEGORY_LOOKUP.get(sp.category, {})
@@ -274,7 +324,14 @@ def detect_pii_on_lines(
                 ranges.append((start_c, cursor, box))
 
             combined_text = "".join(combined_parts)
-            spans = det.detect_text(combined_text, categories=enabled, custom_keywords=custom_keywords)
+            spans = det.detect_text(
+                combined_text,
+                categories=enabled,
+                custom_keywords=custom_keywords,
+                custom_rules=custom_rules,
+                case_sensitive=case_sensitive,
+                manual_only=manual_only,
+            )
             for sp in spans:
                 # Find intersecting OCR boxes
                 overlapping_boxes: list[list[int]] = []
