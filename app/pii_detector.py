@@ -473,6 +473,9 @@ _RE_BANK_CONTEXT = re.compile(
 # - HK Std Chartered:   562-x-xxxxxx-x       (3-1-6-1, 11 digits)
 # - HK BEA/other:       015-xx-xxxxxx-x      (3-2-5/6-1, 11-12 digits)
 # - HK DBS:             x-xxxxxxxxxx-x       (1-10-1, 12 digits)
+# - HK livi bank:       xxx-xxx-x-xxxxxxxx   (3-3-1-8, 15 digits)
+# - HK Mox Bank:        xxx-xxxxxxxxxxx      (3-11, 14 digits)
+# - HK ZA Bank:         xxxxxxxxx-xxx        (9-3, 12 digits)
 # - TW Chunghwa Post:   xxxxxxx-xxxxxxx      (7-7, 14 digits) or xxxxxx-x xxxxxx-x
 # - TW bank code+acct:  (004|...|700|822)-xxxxxxxxxx.. (3-digit TW bank code + 10-14 digits)
 _TW_BANK_CODES = (
@@ -481,11 +484,14 @@ _TW_BANK_CODES = (
 )
 _RE_HK_TW_BANK_STRUCTURED = re.compile(
     rf"(?<![0-9A-Za-z\-])("
+    rf"\d{{3}}-\d{{3}}-\d-\d{{8}}|"
     rf"\d{{3}}-\d{{3}}-\d-\d{{6}}-\d|"
     rf"\d{{3}}-\d{{6}}-\d{{3}}|"
     rf"\d{{3}}-\d-\d{{6}}-\d|"
     rf"\d{{3}}-\d{{2}}-\d{{5,6}}-\d|"
     rf"\d-\d{{10}}-\d|"
+    rf"\d{{3}}-\d{{11}}|"
+    rf"\d{{9}}-\d{{3}}|"
     rf"\d{{7}}-\d{{7}}|"
     rf"\d{{6}}-\d[ \t]+\d{{6}}-\d|"
     rf"(?:{_TW_BANK_CODES})-\d{{10,14}}"

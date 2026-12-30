@@ -251,6 +251,9 @@ def test_hk_tw_bank_account_patterns():
         "562-1-234567-8",           # Standard Chartered (3-1-6-1)
         "015-12-345678-9",          # BEA / other (3-2-6-1)
         "1-2345678901-2",           # DBS HK (1-10-1)
+        "388-123-4-56789012",       # livi bank (3-3-1-8)
+        "389-12345678901",          # Mox Bank (3-11)
+        "888123456-789",            # ZA Bank (9-3)
         # TW standalone structured
         "0001234-0567890",          # Chunghwa Post 7-7
         "000123-4 056789-0",        # Chunghwa Post 6-1 6-1
