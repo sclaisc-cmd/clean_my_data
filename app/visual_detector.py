@@ -344,7 +344,7 @@ class VisualDetector:
         closed = cv2.morphologyEx(bw, cv2.MORPH_CLOSE, kernel)
 
         contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        min_side = max(24, int(min(h, w) * 0.03))
+        min_side = max(18, int(min(h, w) * 0.02))
         max_side = max(min_side + 1, int(min(h, w) * 0.35))
 
         found: list[list[int]] = []

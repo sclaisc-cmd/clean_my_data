@@ -5,6 +5,7 @@ import {
   decodeYunetOutputs,
   deduplicateBoxes,
   detectDense2dCodeBlobs,
+  enhanceGrayscaleContrastInPlace,
   groupPdfTextItemsToLines,
   iou,
   nms,
@@ -149,5 +150,29 @@ describe("visual math helpers", () => {
     const boxes = detectDense2dCodeBlobs(rgba, w, h);
     assert.equal(boxes.length, 1, JSON.stringify(boxes));
     assert.ok(boxes[0].x1 <= 362 && boxes[0].y1 <= 287 && boxes[0].x2 >= 402 && boxes[0].y2 >= 327, JSON.stringify(boxes[0]));
+  });
+
+  it("stretches low-contrast RGBA to full-range grayscale in place", () => {
+    const count = 200;
+    const rgba = new Uint8ClampedArray(count * 4);
+    for (let i = 0; i < count; i++) {
+      const v = i < count / 2 ? 120 : 180;
+      const o = i * 4;
+      rgba[o] = v;
+      rgba[o + 1] = v;
+      rgba[o + 2] = v;
+      rgba[o + 3] = 200;
+    }
+    enhanceGrayscaleContrastInPlace(rgba);
+    // Low half stretches to 0, high half stretches to 255, alpha set to 255
+    assert.equal(rgba[0], 0);
+    assert.equal(rgba[1], 0);
+    assert.equal(rgba[2], 0);
+    assert.equal(rgba[3], 255);
+    const last = (count - 1) * 4;
+    assert.equal(rgba[last], 255);
+    assert.equal(rgba[last + 1], 255);
+    assert.equal(rgba[last + 2], 255);
+    assert.equal(rgba[last + 3], 255);
   });
 });
