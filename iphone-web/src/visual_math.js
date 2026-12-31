@@ -599,3 +599,60 @@ export function detectDense2dCodeBlobs(rgba, width, height) {
 
   return results;
 }
+
+/**
+ * Convert RGBA pixels to grayscale and stretch contrast in place using 1%-99% percentiles.
+ * Used as an automatic second pass for faint/low-contrast or upscaled QR/barcode scans
+ * while avoiding extra RGBA buffer allocations on mobile browsers.
+ */
+export function enhanceGrayscaleContrastInPlace(rgba) {
+  const n = Math.floor(rgba.length / 4);
+  if (n <= 0) return rgba;
+
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const g = (rgba[o] * 77 + rgba[o + 1] * 150 + rgba[o + 2] * 29) >> 8;
+    rgba[o] = g;
+    hist[g]++;
+  }
+
+  const loTarget = Math.floor(n * 0.01);
+  const hiTarget = Math.floor(n * 0.99);
+  let acc = 0;
+  let lo = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= loTarget) {
+      lo = v;
+      break;
+    }
+  }
+  acc = 0;
+  let hi = 255;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= hiTarget) {
+      hi = v;
+      break;
+    }
+  }
+
+  const span = hi - lo;
+  const doStretch = span >= 12 && (lo > 12 || hi < 243);
+  const scale = doStretch ? 255 / span : 1;
+
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    let v = rgba[o];
+    if (doStretch) {
+      v = v <= lo ? 0 : v >= hi ? 255 : Math.round((v - lo) * scale);
+    }
+    rgba[o] = v;
+    rgba[o + 1] = v;
+    rgba[o + 2] = v;
+    rgba[o + 3] = 255;
+  }
+  return rgba;
+}
+

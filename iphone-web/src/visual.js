@@ -4,6 +4,7 @@ import {
   decodeYunetOutputs,
   deduplicateBoxes,
   detectDense2dCodeBlobs,
+  enhanceGrayscaleContrastInPlace,
   rgbaToYunetBgrTensor,
 } from "./visual_math.js";
 
@@ -136,8 +137,37 @@ export async function detectQrInCanvas(sourceCanvas) {
   let zxingOk = false;
   try {
     const zxing = await ensureZxingReader();
+    const zxingOpts = {
+      tryRotate: true,
+      tryDownscale: true,
+      tryInvert: true,
+      maxNumberOfSymbols: 32,
+    };
+    const pushZxingResults = (results, inv) => {
+      for (const res of results || []) {
+        const pos = res?.position;
+        if (!pos) continue;
+        const pts = [pos.topLeft, pos.topRight, pos.bottomRight, pos.bottomLeft].filter(Boolean);
+        if (pts.length < 4) continue;
+        const xs = pts.map((p) => p.x * inv);
+        const ys = pts.map((p) => p.y * inv);
+        const bx1 = Math.min(...xs);
+        const by1 = Math.min(...ys);
+        const bx2 = Math.max(...xs);
+        const by2 = Math.max(...ys);
+        const pad = Math.max(6, Math.round(Math.min(Math.max(1, bx2 - bx1), Math.max(1, by2 - by1)) * 0.08));
+        const clamped = clampDetectedBox(bx1 - pad, by1 - pad, bx2 + pad, by2 + pad, srcW, srcH);
+        if (clamped.x2 - clamped.x1 >= 10 && clamped.y2 - clamped.y1 >= 10) {
+          const fmt = res.format ? String(res.format) : "條碼／QR";
+          found.push({ ...clamped, score: 0.97, category: "BARCODE_QR", label: fmt });
+        }
+      }
+    };
+
+    // Pass 1: original image (capped at 2400px for mobile memory safety)
     const maxDim = 2400;
-    const ratio = Math.max(srcW, srcH) > maxDim ? maxDim / Math.max(srcW, srcH) : 1;
+    const srcMax = Math.max(srcW, srcH);
+    const ratio = srcMax > maxDim ? maxDim / srcMax : 1;
     const tw = Math.max(1, Math.round(srcW * ratio));
     const th = Math.max(1, Math.round(srcH * ratio));
     const scan = document.createElement("canvas");
@@ -146,31 +176,28 @@ export async function detectQrInCanvas(sourceCanvas) {
     const sctx = scan.getContext("2d", { willReadFrequently: true });
     sctx.drawImage(sourceCanvas, 0, 0, tw, th);
     const imgData = sctx.getImageData(0, 0, tw, th);
-    const results = await zxing.readBarcodes(imgData, {
-      tryRotate: true,
-      tryDownscale: true,
-      tryInvert: true,
-      maxNumberOfSymbols: 32,
-    });
+    const results = await zxing.readBarcodes(imgData, zxingOpts);
     zxingOk = true;
-    const inv = 1 / ratio;
-    for (const res of results || []) {
-      const pos = res?.position;
-      if (!pos) continue;
-      const pts = [pos.topLeft, pos.topRight, pos.bottomRight, pos.bottomLeft].filter(Boolean);
-      if (pts.length < 4) continue;
-      const xs = pts.map((p) => p.x * inv);
-      const ys = pts.map((p) => p.y * inv);
-      const bx1 = Math.min(...xs);
-      const by1 = Math.min(...ys);
-      const bx2 = Math.max(...xs);
-      const by2 = Math.max(...ys);
-      const pad = Math.max(6, Math.round(Math.min(Math.max(1, bx2 - bx1), Math.max(1, by2 - by1)) * 0.08));
-      const clamped = clampDetectedBox(bx1 - pad, by1 - pad, bx2 + pad, by2 + pad, srcW, srcH);
-      if (clamped.x2 - clamped.x1 >= 10 && clamped.y2 - clamped.y1 >= 10) {
-        const fmt = res.format ? String(res.format) : "條碼／QR";
-        found.push({ ...clamped, score: 0.97, category: "BARCODE_QR", label: fmt });
-      }
+    pushZxingResults(results, 1 / ratio);
+
+    // Pass 2 (automatic): only when Pass 1 found nothing — upscale up to 2x
+    // (capped at 3200px to keep iOS Safari memory safe) with grayscale contrast stretch.
+    if (found.length === 0) {
+      const maxPass2Dim = srcMax < 2400 ? 3200 : 2400;
+      const ratio2 = Math.min(2, maxPass2Dim / srcMax);
+      const tw2 = Math.max(1, Math.round(srcW * ratio2));
+      const th2 = Math.max(1, Math.round(srcH * ratio2));
+      const scan2 = document.createElement("canvas");
+      scan2.width = tw2;
+      scan2.height = th2;
+      const sctx2 = scan2.getContext("2d", { willReadFrequently: true });
+      sctx2.imageSmoothingEnabled = true;
+      sctx2.imageSmoothingQuality = "high";
+      sctx2.drawImage(sourceCanvas, 0, 0, tw2, th2);
+      const imgData2 = sctx2.getImageData(0, 0, tw2, th2);
+      enhanceGrayscaleContrastInPlace(imgData2.data);
+      const results2 = await zxing.readBarcodes(imgData2, zxingOpts);
+      pushZxingResults(results2, 1 / ratio2);
     }
   } catch {
     // Fall through to native BarcodeDetector / jsQR.
