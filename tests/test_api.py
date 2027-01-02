@@ -26,6 +26,11 @@ def test_health_categories_and_index():
     r_index = client.get("/")
     assert r_index.status_code == 200
     assert "Clean My Data" in r_index.text
+    assert "/static/icon.svg" in r_index.text
+
+    assert client.get("/static/icon.svg").status_code == 200
+    assert client.get("/static/apple-touch-icon.png").status_code == 200
+    assert client.get("/favicon.ico").status_code == 200
 
     r_health = client.get("/api/health")
     assert r_health.status_code == 200
