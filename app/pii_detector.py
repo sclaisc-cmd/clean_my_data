@@ -226,7 +226,7 @@ _RE_CN_ADDRESS = re.compile(
     r"[\u4e00-\u9fff0-9\-]{2,30}(?:路|街|道|巷|胡同|弄|村|號|号|樓|楼|室)"
 )
 _RE_EN_ADDRESS = re.compile(
-    r"\b\d{1,6}\s+[A-Za-z0-9.\s]{2,42}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Square|Sq|Terrace)\b\.?(?:[,\s]+(?:Apt|Suite|Ste|Unit|#)\s*[A-Za-z0-9\-]+)?(?:[,\s]+[A-Za-z\s]{2,24})?(?:[,\s]+[A-Z]{2}\s+\d{5}(?:-\d{4})?)?",
+    r"\b\d{1,6}\s+(?:Queensway|Kingsway|Broadway|Causeway|[A-Za-z0-9.\s]{2,42}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Square|Sq|Terrace|Crescent|Cres|Esplanade|Promenade|Parade|Quay))\b\.?(?:[,\s]+(?:Apt|Suite|Ste|Unit|#)\s*[A-Za-z0-9\-]+)?(?:[,\s]+[A-Za-z\s]{2,24})?(?:[,\s]+[A-Z]{2}\s+\d{5}(?:-\d{4})?)?",
     re.IGNORECASE,
 )
 _RE_ADDR_CONTEXT = re.compile(
@@ -258,6 +258,7 @@ _ADDR_STRONG_TOKENS = [
     "MANSION", "MANSIONS", "CTR", "CENTRE", "CENTER", "PLAZA", "LANE", "LN",
     "TERR", "TERRACE", "VILLA", "VILLAS", "VILLAGE", "FLOOR", "FL", "PHASE", "PH",
     "PARKWAY", "PKWY", "DRIVE", "DR", "PLACE", "PL", "SQUARE", "SQ", "MTN",
+    "QUEENSWAY", "KINGSWAY", "BROADWAY", "CAUSEWAY", "CRESCENT", "ESPLANADE", "PROMENADE",
 ]
 _ADDR_UNIT_TOKENS = {
     "RM", "ROOM", "FLAT", "FLT", "UNIT", "SUITE", "BLK", "BLOCK", "TWR", "TOWER",

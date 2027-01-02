@@ -101,7 +101,7 @@ const RE_CN_ADDRESS = new RegExp(
   "gud",
 );
 const RE_EN_ADDRESS = new RegExp(
-  R`\b\d{1,6}\s+[A-Za-z0-9.\s]{2,42}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Square|Sq|Terrace)\b\.?` +
+  R`\b\d{1,6}\s+(?:Queensway|Kingsway|Broadway|Causeway|[A-Za-z0-9.\s]{2,42}\b(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Parkway|Pkwy|Highway|Hwy|Square|Sq|Terrace|Crescent|Cres|Esplanade|Promenade|Parade|Quay))\b\.?` +
     R`(?:[,\s]+(?:Apt|Suite|Ste|Unit|#)\s*[A-Za-z0-9\-]+)?` +
     R`(?:[,\s]+[A-Za-z\s]{2,24})?` +
     R`(?:[,\s]+[A-Z]{2}\s+\d{5}(?:-\d{4})?)?`,
@@ -192,6 +192,7 @@ const ADDR_STRONG_TOKENS = [
   "MANSION", "MANSIONS", "CTR", "CENTRE", "CENTER", "PLAZA", "LANE", "LN",
   "TERR", "TERRACE", "VILLA", "VILLAS", "VILLAGE", "FLOOR", "FL", "PHASE", "PH",
   "PARKWAY", "PKWY", "DRIVE", "DR", "PLACE", "PL", "SQUARE", "SQ", "MTN",
+  "QUEENSWAY", "KINGSWAY", "BROADWAY", "CAUSEWAY", "CRESCENT", "ESPLANADE", "PROMENADE",
 ];
 const ADDR_UNIT_TOKENS = new Set([
   "RM", "ROOM", "FLAT", "FLT", "UNIT", "SUITE", "BLK", "BLOCK", "TWR", "TOWER",
