@@ -236,12 +236,16 @@ def test_multiline_hk_tw_address_and_districts():
         ("Room 501, Kwun Tong, Kowloon", "Kwun Tong"),
         ("Address: XINYI RD, TAIPEI", "TAIPEI"),
         ("XINYI, TAIPEI", "XINYI, TAIPEI"),
+        ("Suite 1501, Two Pacific Place, 88 Queensway, Admiralty, Hong Kong", "88 Queensway"),
+        ("88 Queensway, Admiralty, Hong Kong", "88 Queensway"),
+        ("100 Broadway, New York, NY 10005", "100 Broadway"),
     ]:
         found = [s.text for s in detector.detect_text(sample) if s.category == PIICategory.ADDRESS.value]
         assert any(expected.lower() in f.lower() for f in found), (sample, found)
 
-    # No false positive on ordinary prose mentioning a city or court
+    # No false positive on ordinary prose mentioning a city, court, or "away"
     assert not [s for s in detector.detect_text("I visited Taipei yesterday and the court ruled today.") if s.category == PIICategory.ADDRESS.value]
+    assert not [s for s in detector.detect_text("The shop is 2 miles away from here.") if s.category == PIICategory.ADDRESS.value]
 
 def test_hk_tw_bank_account_patterns():
     samples = [

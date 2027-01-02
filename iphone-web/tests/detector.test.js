@@ -199,6 +199,9 @@ describe("redact / restore", () => {
       ["Room 501, Kwun Tong, Kowloon", "Kwun Tong"],
       ["Address: XINYI RD, TAIPEI", "TAIPEI"],
       ["XINYI, TAIPEI", "XINYI, TAIPEI"],
+      ["Suite 1501, Two Pacific Place, 88 Queensway, Admiralty, Hong Kong", "88 Queensway"],
+      ["88 Queensway, Admiralty, Hong Kong", "88 Queensway"],
+      ["100 Broadway, New York, NY 10005", "100 Broadway"],
     ];
     for (const [sample, expected] of standalones) {
       const found = detectText(sample).filter((s) => s.category === "ADDRESS").map((s) => s.text);
@@ -207,6 +210,8 @@ describe("redact / restore", () => {
 
     const neg = detectText("I visited Taipei yesterday and the court ruled today.").filter((s) => s.category === "ADDRESS");
     assert.equal(neg.length, 0);
+    const negAway = detectText("The shop is 2 miles away from here.").filter((s) => s.category === "ADDRESS");
+    assert.equal(negAway.length, 0);
   });
 
   it("detects HK/TW banks, digital banks, Unicode dashes, IBKR/Futu/Firstrade, FPS, IBAN, SWIFT, BRN, NHI, and HK local phones", () => {
