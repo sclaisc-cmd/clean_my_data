@@ -301,3 +301,31 @@ def test_visual_detector_dense_small_datamatrix_fallback():
     assert len(boxes) == 1, [(b.text, b.bbox) for b in boxes]
     bx1, by1, bx2, by2 = boxes[0].bbox
     assert bx1 <= 362 and by1 <= 287 and bx2 >= 402 and by2 >= 327, boxes[0].bbox
+
+
+def test_pdf_rotated_pages_align_bboxes():
+    import pymupdf as fitz
+    import numpy as np
+
+    from app.pdf_processor import _extract_pdf_text_lines
+
+    for rot in (90, 270):
+        doc = fitz.open()
+        page = doc.new_page(width=612, height=792)
+        page.set_rotation(rot)
+        page.insert_text((100, 150), "TEST1234", fontsize=18, rotate=rot)
+        dpi = 72
+        pix = page.get_pixmap(dpi=dpi, alpha=False)
+        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+        ys, xs = np.where(arr.mean(axis=2) < 200)
+        px_x1, px_y1, px_x2, px_y2 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+        lines = _extract_pdf_text_lines(page, scale=dpi / 72.0, img_w=pix.width, img_h=pix.height)
+        assert len(lines) == 1
+        bx1, by1, bx2, by2 = lines[0].bbox
+        # Must be horizontal (wider than tall) and overlap the rendered dark pixels
+        assert (bx2 - bx1) > (by2 - by1), (rot, lines[0].bbox)
+        assert abs(bx1 - px_x1) <= 6 and abs(bx2 - px_x2) <= 6, (rot, lines[0].bbox, (px_x1, px_y1, px_x2, px_y2))
+        assert by1 <= px_y1 and by2 >= px_y2, (rot, lines[0].bbox, (px_x1, px_y1, px_x2, px_y2))
+        doc.close()
+
