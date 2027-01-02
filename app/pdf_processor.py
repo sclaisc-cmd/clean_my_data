@@ -30,9 +30,23 @@ _VISUAL = VisualDetector()
 _MAX_PDF_PAGES = 50
 
 
-def _extract_pdf_text_lines(page: fitz.Page, scale: float) -> list[OCRLine]:
-    """Extract embedded PDF text lines scaled from points to rendered pixel coordinates."""
+def _extract_pdf_text_lines(
+    page: fitz.Page,
+    scale: float,
+    img_w: int | None = None,
+    img_h: int | None = None,
+) -> list[OCRLine]:
+    """Extract embedded PDF text lines scaled from points to rendered pixel coordinates.
+
+    PyMuPDF's ``get_text("dict")`` returns bounding boxes in unrotated PDF space,
+    whereas ``get_pixmap()`` renders the rotated/cropped page. Multiply by
+    ``page.rotation_matrix`` so landscape/rotated statements (e.g. /Rotate 90 or 270)
+    align exactly with the rendered image.
+    """
     lines: list[OCRLine] = []
+    rot_mat = page.rotation_matrix
+    max_w = img_w if img_w is not None else int(round(page.rect.width * scale))
+    max_h = img_h if img_h is not None else int(round(page.rect.height * scale))
     text_dict = page.get_text("dict")
     for block in text_dict.get("blocks", []):
         if block.get("type", 0) != 0:
@@ -45,10 +59,11 @@ def _extract_pdf_text_lines(page: fitz.Page, scale: float) -> list[OCRLine]:
             if not text_str:
                 continue
             bx0, by0, bx1, by1 = line.get("bbox", (0, 0, 0, 0))
-            x1 = int(round(bx0 * scale))
-            y1 = int(round(by0 * scale))
-            x2 = int(round(bx1 * scale))
-            y2 = int(round(by1 * scale))
+            rot_rect = (fitz.Rect(bx0, by0, bx1, by1) * rot_mat).normalize()
+            x1 = max(0, min(max_w - 1, int(round(rot_rect.x0 * scale))))
+            y1 = max(0, min(max_h - 1, int(round(rot_rect.y0 * scale))))
+            x2 = max(0, min(max_w, int(round(rot_rect.x1 * scale))))
+            y2 = max(0, min(max_h, int(round(rot_rect.y1 * scale))))
             if x2 <= x1 or y2 <= y1:
                 continue
             poly = [[float(x1), float(y1)], [float(x2), float(y1)], [float(x2), float(y2)], [float(x1), float(y2)]]
@@ -105,7 +120,7 @@ def analyze_pdf(
             img_bgr = cv2.cvtColor(np.array(clean_img), cv2.COLOR_RGB2BGR)
 
             # Use embedded PDF text when available; otherwise fall back to RapidOCR
-            pdf_lines = _extract_pdf_text_lines(page, scale=scale)
+            pdf_lines = _extract_pdf_text_lines(page, scale=scale, img_w=pix.width, img_h=pix.height)
             if len("".join(l.text for l in pdf_lines).strip()) >= 4:
                 lines_for_detection = pdf_lines
             else:
